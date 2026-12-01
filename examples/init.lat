@@ -1,0 +1,28 @@
+varia x = 42
+constans y = 'test'
+constans fraction = .1
+
+x = x + fraction + fraction + x
+
+functio saluto(nomen) {
+  si (x > 41) {
+    reddo "Salve, " + nomen + "!"
+  } alias {
+    reddo nihil
+  }
+}
+
+constans result = saluto("Dmitry")
+
+scribe(result)
+
+dum (x > 0) {
+  x = x - 1
+  scribe("first loop", x)
+}
+
+constans PI = 3.14159
+
+pro (varia i = 0; i < 10; i = i + 1) {
+    scribe("second loop", i)
+}

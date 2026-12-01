@@ -1,0 +1,51 @@
+// Тест полноценного хоистинга в стиле var
+// Запускать:
+//   tsx compile.ts examples/hoist-test.lat /tmp/hoist-test.js
+//   node /tmp/hoist-test.js
+//
+// С --hoist должно работать даже при использовании до объявления (для varia — undefined до присваивания).
+// Без --hoist для varia будет TDZ.
+
+functio demo() {
+    scribe("1. перед declaraцией x:", x);
+
+    varia x = 42;
+
+    scribe("2. после declaraции x:", x);
+
+    x = 100;
+    scribe("3. после переприсваивания:", x);
+
+    si (true) {
+        scribe("4. в if перед y:", y);
+        constans y = "const-значение";
+        scribe("5. в if после y:", y);
+    }
+
+    dum (x > 90) {
+        varia z = "внутри dum";
+        scribe("6. z внутри dum:", z);
+        x = x - 5;
+    }
+
+    // вложенная функция
+    functio nested() {
+        scribe("7. перед inner в nested:", innerVal);
+        varia innerVal = "привет из nested";
+        scribe("8. после innerVal:", innerVal);
+        reddo innerVal;
+    }
+
+    scribe("9. результат nested():", nested());
+}
+
+demo();
+
+scribe("10. top-level перед topVar:", topVar);
+varia topVar = "top-уровень";
+scribe("11. top-level после topVar:", topVar);
+
+functio topFunc() {
+    reddo "topFunc hoisted";
+}
+scribe("12. topFunc:", topFunc());

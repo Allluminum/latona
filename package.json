@@ -1,0 +1,16 @@
+{
+  "name": "latona",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/test.js",
+    "dev": "tsx test.ts",
+    "compile": "tsx compile.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.5.0"
+  }
+}
