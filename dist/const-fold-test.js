@@ -14,6 +14,10 @@ let x = 10;
 
 console.log("x + 5 =", (x + 5));
 
+let arr = [1, 2, 3];
+
+console.log("arr[0] would be", arr);
+
 function calc(n) {
   return ((n * 2) + 1);
 }

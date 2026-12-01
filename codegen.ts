@@ -1,4 +1,5 @@
 import { NodeType, type ASTNode, type ProgramNode, type BlockNode } from './parser.js';
+// Note: ArrayLiteralNode is handled via 'as any' for minimal change; full typing can be added later.
 import * as C from './constants.js';
 
 export class CodeGenerator {
@@ -105,6 +106,11 @@ export class CodeGenerator {
                 const args = node.arguments.map((arg: ASTNode) => this.generateExpression(arg)).join(', ');
                 if (node.callee === C.KEYWORDS.SCRIBE) return `console.log(${args})`;
                 return `${node.callee}(${args})`;
+
+            // New: ArrayLiteral support (arrays feature)
+            case NodeType.ARRAY_LITERAL:
+                const elems = (node as any).elements.map((e: ASTNode) => this.generateExpression(e)).join(', ');
+                return `[${elems}]`;
 
             default:
                 throw new Error(`Неизвестный тип выражения: ${(node as any).type}`);

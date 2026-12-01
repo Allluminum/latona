@@ -26,7 +26,7 @@
 |--------------------------------|-----------------------------------------------|--------------------------------------------|---------------|
 | `--hoist` / `hoisting`        | Var-style hoisting для `varia` (split decl+assign), полное для `constans`/`functio` | AST transforms, hoisting semantics, block scoping emulation | `--hoist` |
 | `--opt-const-fold` / `constantFolding` или `optimizations.constantFolding` | Сворачивание констант (1+2*3 → 7, строки) на AST | Оптимизации, dataflow/const propagation, compile-time eval | `--opt-const-fold` |
-| (в разработке) `--arrays`     | Литералы массивов [1,2], индексация arr[i]   | Расширение грамматики, новые AST nodes, compound data | `--arrays` |
+| `--arrays` (syntax on by default for demo; flag-ready) | Литералы массивов [1,2,3] (индексация в roadmap) | Расширение грамматики/parser, новые AST nodes (ArrayLiteral), codegen для compound data | (syntax always parsed; full flag later) |
 | (планируется) `--types`       | Аннотации типов + type checker pass          | Semantic analysis, symbol tables, type rules, diagnostics | `--types` |
 | (планируется) `--target python` | Генерация Python вместо JS                  | Frontend/backend separation, multi-target codegen | `--target python` |
 | (планируется) `--mode interpret` | Прямое выполнение на AST (без генерации)   | Интерпретатор vs компилятор, shared frontend | `--mode interpret` |

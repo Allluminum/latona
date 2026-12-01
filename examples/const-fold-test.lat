@@ -18,6 +18,9 @@ scribe("c (should be falsum):", c);
 varia x = 10;
 scribe("x + 5 =", x + 5);  // не сворачивается, т.к. x runtime
 
+varia arr = [1, 2, 3];  // arrays syntax (new feature, syntax always on for demo)
+scribe("arr[0] would be", arr);  // simple, full index later
+
 functio calc(n) {
     reddo n * 2 + 1;
 }

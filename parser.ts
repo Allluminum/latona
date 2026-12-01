@@ -16,7 +16,9 @@ export enum NodeType {
     ASSIGNMENT_EXPR = 'AssignmentExpression',
     CALL_EXPR = 'CallExpression',
     IDENTIFIER = 'Identifier',
-    LITERAL = 'Literal'
+    LITERAL = 'Literal',
+    // New for arrays feature (Etap 2)
+    ARRAY_LITERAL = 'ArrayLiteral'
 }
 
 export interface ProgramNode { type: NodeType.PROGRAM; body: ASTNode[]; }
@@ -34,8 +36,9 @@ export interface AssignmentExprNode { type: NodeType.ASSIGNMENT_EXPR; left: ASTN
 export interface CallExprNode { type: NodeType.CALL_EXPR; callee: string; arguments: ASTNode[]; }
 export interface IdentifierNode { type: NodeType.IDENTIFIER; name: string; }
 export interface LiteralNode { type: NodeType.LITERAL; value: string; }
+export interface ArrayLiteralNode { type: NodeType.ARRAY_LITERAL; elements: ASTNode[]; }
 
-export type ASTNode = ProgramNode | DeclarationNode | FunctionDeclNode | IfStatementNode | WhileStatementNode | ForStatementNode | ReturnStatementNode | ExpressionStatementNode | BlockNode | BinaryExprNode | UnaryExprNode | AssignmentExprNode | CallExprNode | IdentifierNode | LiteralNode;
+export type ASTNode = ProgramNode | DeclarationNode | FunctionDeclNode | IfStatementNode | WhileStatementNode | ForStatementNode | ReturnStatementNode | ExpressionStatementNode | BlockNode | BinaryExprNode | UnaryExprNode | AssignmentExprNode | CallExprNode | IdentifierNode | LiteralNode | ArrayLiteralNode;
 
 export class Parser {
     private tokens: Token[] = [];
@@ -302,6 +305,18 @@ export class Parser {
             const expr = this.parseExpression();
             this.expect(TokenType.PUNCTUATION, C.CLOSE_PAREN);
             return expr;
+        }
+
+        // Arrays support (feature flag ready; syntax always parsed for demo)
+        if (this.match(TokenType.PUNCTUATION, '[')) {
+            const elements: ASTNode[] = [];
+            if (this.currentToken.value !== ']') {
+                do {
+                    elements.push(this.parseExpression());
+                } while (this.match(TokenType.PUNCTUATION, ','));
+            }
+            this.expect(TokenType.PUNCTUATION, ']');
+            return { type: NodeType.ARRAY_LITERAL, elements };
         }
 
         throw new Error(`Неожиданный токен: ${token.type} '${token.value}' (строка ${token.line})`);
