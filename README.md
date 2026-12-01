@@ -1,0 +1,80 @@
+# Latona — учебный компилятор с поддержкой feature flags
+
+**Latona** — это hand-written компилятор для небольшого императивного языка программирования с ключевыми словами на "латыни" (varia, constans, functio, si, dum, pro, reddo, scribe и др.). Компилирует `.lat` → JavaScript.
+
+Проект создан как **демонстрация для портфолио**: показывает понимание архитектуры компиляторов, AST, трансформационных проходов, feature flags / configurable pipeline, multiple backends и т.д.
+
+## Архитектура (классическая + расширяемая)
+
+```
+.lat → Lexer → Parser (recursive descent + precedence) → AST
+       ↓ (опциональные passes/transforms, управляемые флагами)
+       CodeGenerator (pluggable targets) → .js (или python, vm, interpret)
+```
+
+Все сгенерированные файлы сохраняются в `dist/` (см. AGENTS.md).
+
+## Feature flags (опциональные фичи)
+
+Фичи включаются через:
+- CLI: `tsx compile.ts --hoist --opt-const-fold examples/demo.lat dist/demo.js`
+- Конфиг: `latona.config.json` (или `--config`)
+- Приоритет: CLI флаг > config
+- Список: `--list-features`
+
+| Флаг / Config key              | Описание                                      | Что демонстрирует (для портфолио)          | Пример команды |
+|--------------------------------|-----------------------------------------------|--------------------------------------------|---------------|
+| `--hoist` / `hoisting`        | Var-style hoisting для `varia` (split decl+assign), полное для `constans`/`functio` | AST transforms, hoisting semantics, block scoping emulation | `--hoist` |
+| `--opt-const-fold` / `constantFolding` или `optimizations.constantFolding` | Сворачивание констант (1+2*3 → 7, строки) на AST | Оптимизации, dataflow/const propagation, compile-time eval | `--opt-const-fold` |
+| (в разработке) `--arrays`     | Литералы массивов [1,2], индексация arr[i]   | Расширение грамматики, новые AST nodes, compound data | `--arrays` |
+| (планируется) `--types`       | Аннотации типов + type checker pass          | Semantic analysis, symbol tables, type rules, diagnostics | `--types` |
+| (планируется) `--target python` | Генерация Python вместо JS                  | Frontend/backend separation, multi-target codegen | `--target python` |
+| (планируется) `--mode interpret` | Прямое выполнение на AST (без генерации)   | Интерпретатор vs компилятор, shared frontend | `--mode interpret` |
+
+**Текущий статус**: hoisting + constant folding работают и комбинируются. Другие — в roadmap (см. план в `.grok/sessions/.../plan.md`).
+
+## Быстрый старт
+
+```bash
+# Сборка компилятора (TS → dist/)
+npm run build
+
+# Компиляция примера (все outputs в dist/)
+npx tsx compile.ts examples/init.lat dist/init.js
+node dist/init.js
+
+# С флагами
+npx tsx compile.ts --hoist --opt-const-fold examples/const-fold-test.lat dist/demo.js
+node dist/demo.js
+
+# Список фич
+npx tsx compile.ts --list-features
+
+# Через конфиг (latona.config.json)
+npx tsx compile.ts examples/hoist-test.lat dist/hoisted.js
+```
+
+См. `examples/` и сгенерированные в `dist/`.
+
+## Для портфолио / что изучает проект
+
+- Рукописный lexer + recursive descent parser
+- AST дизайн и visitor/transform passes
+- Feature flags + config-driven compilation (реальная практика)
+- Оптимизации и семантический анализ
+- Разделение frontend / passes / backend
+- Latin-themed язык для уникальности + образовательные примеры (hoisting как var emulation, folding)
+
+Полный план и детали фич — в сессионном плане (`.grok/.../plan.md`).
+
+## Правила разработки (AGENTS.md)
+
+- Всё на русском (планы, доки, комменты).
+- После каждого изменения — git commit (через skill `git-session-commits`).
+- Все сгенерированные .js — только в `dist/`.
+
+## Лицензия / статус
+
+Учебный проект. Идеально для демонстрации навыков компиляторостроения.
+
+Запускайте примеры с разными флагами — увидите разницу в генерируемом коде!
