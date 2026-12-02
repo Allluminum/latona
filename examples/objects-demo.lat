@@ -1,0 +1,47 @@
+// Демонстрация объектов Latona (второй вариант).
+// Создание: `crea Objectum( "key" : value , ... )` — пары key : value.
+// Ключ и значение — любые выражения (nested, функции и т.д.).
+// Без объектного литерала {}. "Класс" Objectum с большой буквы.
+// 
+// Доступ: .prop и ["key"]
+// Вызов методов: .meth() и ["meth"]()
+// 
+// Запуск:
+//   tsx compile.ts examples/objects-demo.lat dist/objects-demo.js
+//   node dist/objects-demo.js
+//
+// С хоистингом:
+//   tsx compile.ts --hoist examples/objects-demo.lat dist/objects-demo-hoisted.js
+//   node dist/objects-demo-hoisted.js
+
+functio saluto(nomen) {
+  reddo "Salve, " + nomen + "!"
+}
+
+varia o1 = crea Objectum(
+  name : "Latona",     // bare ID as key (shorthand -> string "name")
+  year : 2026,
+  greet : saluto,      // bare ID
+  meta : crea Objectum( nested : verum, "computedKey" + "Test" : 42 )
+)
+
+scribe("=== Простые свойства через dot и [] ===")
+scribe("name:", o1.name)
+scribe("year via bracket:", o1["year"])
+
+scribe("=== Вызов методов (dot и bracket) ===")
+scribe( o1.greet("mundi") )
+scribe( o1["greet"]("orbis") )
+
+scribe("=== Nested + computed key в значении ===")
+scribe("meta.nested:", o1.meta.nested)
+scribe("meta via bracket + inner dot:", o1["meta"].nested)
+
+scribe("=== Объект как значение и внутри блоков ===")
+{
+  constans blockObj = crea Objectum( from : "block", val : 1 + 2 )
+  scribe("blockObj.from:", blockObj.from)
+  scribe("blockObj val expr:", blockObj.val)
+}
+
+scribe("=== Готово (objects-demo) ===")

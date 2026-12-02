@@ -60,3 +60,16 @@
 - При тестировании hoisting всегда сохраняй результат в `dist/` и запускай оттуда (`node dist/xxx.js`).
 
 Если что-то неясно — уточни у пользователя. Всегда обновляй/ссылайся на актуальный план при сложных изменениях.
+
+## Объекты (crea + Objectum)
+- Core language feature (без флага, как массивы в итоге).
+- Создание: `crea Objectum(keyExpr, valueExpr, ...)` — "crea" (лат. создавать) вместо "new"; имя "класса" с большой буквы (Objectum) по соглашению.
+- Ключ/значение — любое выражение (литерал, ID (functio в т.ч.), nested crea, бинарные и т.д.).
+- Доступ: `obj.prop` (dot) и `obj["key"]` (computed) — MemberExpression.
+- Вызов "методов": `obj.meth(args)` и `obj["meth"](args)` — Call с callee=Member (или expr).
+- В codegen: helper Objectum (conditional, чтобы не ломать старые генерации), emit Objectum(...) или new.
+- Parser: обобщённый Call (callee: ASTNode), Member, CreateExpression; postfix chaining после primary.
+- Пример: examples/objects-demo.lat (должен демонстрировать все виды доступа/вызовов + nested + functio-value).
+- Всегда сохранять в dist/, коммит после правок, русский в доках/планах.
+- Взаимодействует с hoisting (инициализаторы с crea переносятся корректно).
+- При добавлении: обновить README таблицу (как core), AGENTS, план, верифицировать запуск + emitted.

@@ -101,9 +101,31 @@ function foldExpression(node: ASTNode): ASTNode {
 
     // Call args etc. can be folded recursively if needed, but for now basic.
     if (node.type === NodeType.CALL_EXPR) {
+        const c = node as any;
         return {
             ...node,
-            arguments: node.arguments.map(foldExpression)
+            callee: foldExpression(c.callee),
+            arguments: (c.arguments || []).map(foldExpression)
+        };
+    }
+
+    if (node.type === NodeType.CREATE_EXPRESSION) {
+        const cr = node as any;
+        return {
+            ...node,
+            properties: (cr.properties || []).map((p: any) => ({
+                key: foldExpression(p.key),
+                value: foldExpression(p.value)
+            }))
+        };
+    }
+
+    if (node.type === NodeType.MEMBER_EXPR) {
+        const m = node as any;
+        return {
+            ...node,
+            object: foldExpression(m.object),
+            property: foldExpression(m.property)
         };
     }
 

@@ -36,7 +36,11 @@
 | (планируется) `--target python` | Генерация Python вместо JS                  | Frontend/backend separation, multi-target codegen | `--target python` |
 | (планируется) `--mode interpret` | Прямое выполнение на AST (без генерации)   | Интерпретатор vs компилятор, shared frontend | `--mode interpret` |
 
-**Текущий статус**: hoisting + constant folding работают и комбинируются. Другие — в roadmap (см. план в `.grok/sessions/.../plan.md`).
+**Core language (всегда включено, не флаг)**: `crea Objectum( "k" : v , ... )` — создание объектов через пары key : value (второй вариант синтаксиса). Ключи и значения — любые выражения (включая nested объекты, функции). Доступ `.prop` / `["key"]`, вызов методов `.meth()` / `["meth"]()`. 
+
+Демонстрирует MemberExpr, обобщение Call (callee=expr), composable expr nodes. (Вернули по запросу пользователя после обсуждения альтернатив в других языках.)
+
+**Текущий статус**: hoisting + constant folding + core objects (crea + member + calls) работают. Другие — в roadmap (см. план в `.grok/sessions/.../plan.md`).
 
 ## Быстрый старт
 
@@ -57,6 +61,10 @@ npx tsx compile.ts --list-features
 
 # Через конфиг (latona.config.json)
 npx tsx compile.ts examples/hoist-test.lat dist/hoisted.js
+
+# Объекты (core, всегда): crea + . / [] + вызовы методов
+npx tsx compile.ts examples/objects-demo.lat dist/objects-demo.js
+node dist/objects-demo.js
 ```
 
 См. `examples/` и сгенерированные в `dist/`.
@@ -68,7 +76,7 @@ npx tsx compile.ts examples/hoist-test.lat dist/hoisted.js
 - Feature flags + config-driven compilation (реальная практика)
 - Оптимизации и семантический анализ
 - Разделение frontend / passes / backend
-- Latin-themed язык для уникальности + образовательные примеры (hoisting как var emulation, folding)
+- Latin-themed язык для уникальности + образовательные примеры (hoisting как var emulation, folding, core objects с member/call как демонстрация expr nodes)
 
 Полный план и детали фич — в сессионном плане (`.grok/.../plan.md`).
 

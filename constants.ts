@@ -10,7 +10,8 @@ export const KEYWORDS = {
     VERUM: 'verum',
     FALSUM: 'falsum',
     NIHIL: 'nihil',
-    SCRIBE: 'scribe'
+    SCRIBE: 'scribe',
+    CREA: 'crea'
 } as const;
 
 export const KEYWORD_SET = new Set(Object.values(KEYWORDS));
