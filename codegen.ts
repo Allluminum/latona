@@ -116,15 +116,17 @@ export class CodeGenerator {
                 const calleeCode = this.generateExpression(calleeNode);
                 return `${calleeCode}(${cargs})`;
 
-            // ArrayLiteral support
-            case NodeType.ARRAY_LITERAL:
-                const elems = (node as any).elements.map((e: ASTNode) => this.generateExpression(e)).join(', ');
-                return `[${elems}]`;
-
             // Objects: crea Res( "name" : "Latona", ... )
             // Пары properties, flatten в helper.
+            // Series: crea Series( 1, 2, 3 ) → [1, 2, 3]
             case NodeType.CREATE_EXPRESSION:
                 const cr = node as any;
+                // Series: генерируем массив [elem1, elem2, ...]
+                if (cr.className === 'Series') {
+                    const elems = cr.properties.map((p: any) => this.generateExpression(p.value)).join(', ');
+                    return `[${elems}]`;
+                }
+                // Res: генерируем Res(key1, val1, key2, val2, ...)
                 const flat: string[] = [];
                 for (const p of (cr.properties || [])) {
                     flat.push(this.generateExpression(p.key));
@@ -177,10 +179,6 @@ export class CodeGenerator {
         if (n.elseBranch && this.hasCreateOrMember(n.elseBranch)) return true;
         if (n.init && this.hasCreateOrMember(n.init)) return true;
         if (n.increment && this.hasCreateOrMember(n.increment)) return true;
-        // recurse into array elements (for crea pair arrays [k, v] that may contain nested crea)
-        if (n.type === NodeType.ARRAY_LITERAL && Array.isArray(n.elements)) {
-            for (const e of n.elements) if (this.hasCreateOrMember(e)) return true;
-        }
         return false;
     }
 }

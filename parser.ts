@@ -17,8 +17,6 @@ export enum NodeType {
     CALL_EXPR = 'CallExpression',
     IDENTIFIER = 'Identifier',
     LITERAL = 'Literal',
-    // New for arrays feature (Etap 2)
-    ARRAY_LITERAL = 'ArrayLiteral',
     // Objects via crea + member access + method calls (core language, no flag)
     CREATE_EXPRESSION = 'CreateExpression',
     MEMBER_EXPR = 'MemberExpression'
@@ -39,12 +37,10 @@ export interface AssignmentExprNode { type: NodeType.ASSIGNMENT_EXPR; left: ASTN
 export interface CallExprNode { type: NodeType.CALL_EXPR; callee: ASTNode; arguments: ASTNode[]; } // generalized: callee can be Identifier or MemberExpr (for o.method() / o["meth"]())
 export interface IdentifierNode { type: NodeType.IDENTIFIER; name: string; }
 export interface LiteralNode { type: NodeType.LITERAL; value: string; }
-export interface ArrayLiteralNode { type: NodeType.ARRAY_LITERAL; elements: ASTNode[]; }
 
 // Objects support
-// Creation syntax (второй вариант): crea Objectum( "name" : "Latona", "year" : 2026, "greet" : saluto, ... )
+// Creation syntax: crea Res( "name" : "Latona", "year" : 2026, "greet" : saluto, ... )
 // Пары key : value внутри ( ). Ключ и значение — любые выражения (в т.ч. nested, функции).
-// Нет объектного литерала {}. Имя "класса" с большой буквы (Objectum).
 export interface CreateExpressionNode { 
   type: NodeType.CREATE_EXPRESSION; 
   className: string; 
@@ -52,7 +48,7 @@ export interface CreateExpressionNode {
 }
 export interface MemberExpressionNode { type: NodeType.MEMBER_EXPR; object: ASTNode; property: ASTNode; computed: boolean; }
 
-export type ASTNode = ProgramNode | DeclarationNode | FunctionDeclNode | IfStatementNode | WhileStatementNode | ForStatementNode | ReturnStatementNode | ExpressionStatementNode | BlockNode | BinaryExprNode | UnaryExprNode | AssignmentExprNode | CallExprNode | IdentifierNode | LiteralNode | ArrayLiteralNode | CreateExpressionNode | MemberExpressionNode;
+export type ASTNode = ProgramNode | DeclarationNode | FunctionDeclNode | IfStatementNode | WhileStatementNode | ForStatementNode | ReturnStatementNode | ExpressionStatementNode | BlockNode | BinaryExprNode | UnaryExprNode | AssignmentExprNode | CallExprNode | IdentifierNode | LiteralNode | CreateExpressionNode | MemberExpressionNode;
 
 export class Parser {
     private tokens: Token[] = [];
@@ -299,14 +295,33 @@ export class Parser {
             return this.parseMemberOrCall(expr);
         }
 
-        // crea Objectum( "name" : "Latona", "year" : 2026, greet : saluto, ... )
+        // crea Res( "name" : "Latona", "year" : 2026, greet : saluto, ... )
         // Пары key : value внутри ( ). key и value — любые выражения (parseExpression).
-        // Это "второй вариант" — пары через двоеточие (как просил вернуть пользователь).
         // Поддерживает bare ID как ключ (будет Literal) или полные expr.
+        //
+        // crea Series( 1, 2, 3, ... )
+        // Просто выражения через запятую (без ключей) — для массивов.
         if (token.type === TokenType.KEYWORD && token.value === C.KEYWORDS.CREA) {
             this.advance();
             const className = this.expect(TokenType.IDENTIFIER).value;
             this.expect(TokenType.PUNCTUATION, C.OPEN_PAREN);
+            
+            // Special case: crea Series(...) — массив, просто выражения через запятую
+            if (className === 'Series') {
+                const elements: ASTNode[] = [];
+                if (this.currentToken.value !== C.CLOSE_PAREN) {
+                    do {
+                        elements.push(this.parseExpression());
+                    } while (this.match(TokenType.PUNCTUATION, C.COMMA));
+                }
+                this.expect(TokenType.PUNCTUATION, C.CLOSE_PAREN);
+                // Используем CreateExpression с пустыми ключами для Series
+                const properties = elements.map(el => ({ key: { type: NodeType.LITERAL, value: '0' } as LiteralNode, value: el }));
+                let create: ASTNode = { type: NodeType.CREATE_EXPRESSION, className: 'Series', properties } as CreateExpressionNode;
+                return this.parseMemberOrCall(create);
+            }
+            
+            // Default: crea Res(...) — объект, пары key : value
             const properties: Array<{ key: ASTNode; value: ASTNode }> = [];
             if (this.currentToken.value !== C.CLOSE_PAREN) {
                 do {
@@ -346,19 +361,6 @@ export class Parser {
             const expr = this.parseExpression();
             this.expect(TokenType.PUNCTUATION, C.CLOSE_PAREN);
             return this.parseMemberOrCall(expr);
-        }
-
-        // Arrays support (syntax always on)
-        if (this.match(TokenType.PUNCTUATION, '[')) {
-            const elements: ASTNode[] = [];
-            if (this.currentToken.value !== ']') {
-                do {
-                    elements.push(this.parseExpression());
-                } while (this.match(TokenType.PUNCTUATION, ','));
-            }
-            this.expect(TokenType.PUNCTUATION, ']');
-            let arr: ASTNode = { type: NodeType.ARRAY_LITERAL, elements };
-            return this.parseMemberOrCall(arr);
         }
 
         throw new Error(`Неожиданный токен: ${token.type} '${token.value}' (строка ${token.line})`);

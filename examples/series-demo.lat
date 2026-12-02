@@ -1,0 +1,47 @@
+// Демонстрация массивов Latona через Series.
+// Создание: `crea Series( elem1, elem2, ... )` — элементы через запятую.
+// "Series" — лат. "ряд, последовательность".
+// 
+// Доступ по индексу: arr[0], arr[1], ...
+// Методы: .length, .push(val), .pop()
+// 
+// Запуск:
+//   tsx compile.ts examples/series-demo.lat dist/series-demo.js
+//   node dist/series-demo.js
+
+varia numeri = crea Series(10, 20, 30, 40, 50)
+
+scribe("=== Массив numeri ===")
+scribe("numeri:", numeri)
+scribe("length:", numeri.length)
+
+scribe("=== Доступ по индексу ===")
+scribe("numeri[0]:", numeri[0])
+scribe("numeri[2]:", numeri[2])
+scribe("numeri[4]:", numeri[4])
+
+scribe("=== Изменение элемента ===")
+numeri[1] = 25
+scribe("numeri[1] после изменения:", numeri[1])
+
+scribe("=== Push и Pop ===")
+numeri.push(60)
+scribe("после push(60):", numeri)
+scribe("новая length:", numeri.length)
+
+varia last = numeri.pop()
+scribe("pop() вернул:", last)
+scribe("после pop():", numeri)
+
+scribe("=== Строковый массив ===")
+varia verba = crea Series("salve", "mundi", "orbis")
+scribe("verba:", verba)
+scribe("verba[1]:", verba[1])
+
+scribe("=== Вложенные массивы ===")
+varia matrix = crea Series(crea Series(1, 2), crea Series(3, 4))
+scribe("matrix:", matrix)
+scribe("matrix[0]:", matrix[0])
+scribe("matrix[1][0]:", matrix[1][0])
+
+scribe("=== Готово (series-demo) ===")
