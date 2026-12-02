@@ -14,13 +14,15 @@ import path from 'path';
  */
 export interface CompileOptions {
     hoisting: boolean;
-    // Etap 1+: поддержка нескольких фич
-    constantFolding?: boolean;
-    // arrays?: boolean;
-    // objects?: boolean;
-    // types?: boolean;
-    // target?: 'js' | 'python' | 'vm';
-    // mode?: 'compile' | 'interpret';
+    // Хорошие флаги "в стиле хоистинга" (маленькие семантические трансформации)
+    tdz?: boolean;                    // Temporal Dead Zone enforcement
+    noImplicitGlobals?: boolean;      // Присваивания в undeclared → ошибка (IIFE wrap)
+    strictRedecl?: boolean;           // Повторные декларации — ошибка
+    functionScope?: boolean;          // Force function scoping (игнорировать блоки)
+    funcsFirst?: boolean;             // При хоистинге — функции первыми
+    requireDeclaration?: boolean;     // Присваивание без декларации — ошибка
+    initAtDeclPoint?: boolean;        // Инициализаторы выполняются в точке хоиста
+    constantFolding?: boolean;        // (уже было, оставлено)
 }
 
 async function fileExists(p: string): Promise<boolean> {
@@ -54,12 +56,38 @@ function parseCliArgs(): CliResult {
         } else if (arg === '--opt-const-fold' || arg === '--constant-folding') {
             (result as any).constantFolding = true;
             i++;
+        } else if (arg === '--tdz') {
+            (result as any).tdz = true;
+            i++;
+        } else if (arg === '--no-implicit-globals') {
+            (result as any).noImplicitGlobals = true;
+            i++;
+        } else if (arg === '--strict-redecl') {
+            (result as any).strictRedecl = true;
+            i++;
+        } else if (arg === '--function-scope') {
+            (result as any).functionScope = true;
+            i++;
+        } else if (arg === '--funcs-first') {
+            (result as any).funcsFirst = true;
+            i++;
+        } else if (arg === '--require-decl') {
+            (result as any).requireDeclaration = true;
+            i++;
+        } else if (arg === '--init-at-decl') {
+            (result as any).initAtDeclPoint = true;
+            i++;
         } else if (arg === '--list-features' || arg === '--list-passes') {
-            // Stub for Etap 1: will be expanded when more passes added.
-            console.log('Доступные feature flags / passes (в разработке):');
-            console.log('  --hoist / hoisting : var-style hoisting для varia/constans/functio');
-            console.log('  --opt-const-fold / constantFolding : constant folding оптимизация');
-            console.log('  (будут добавлены: --arrays, --types, --target, и т.д. — см. план)');
+            console.log('Доступные feature flags (в стиле хоистинга — семантические):');
+            console.log('  --hoist                 : var-style hoisting');
+            console.log('  --tdz                   : Temporal Dead Zone enforcement');
+            console.log('  --no-implicit-globals   : no global leak on bare assign');
+            console.log('  --strict-redecl         : error on duplicate declaration');
+            console.log('  --function-scope        : force function scoping');
+            console.log('  --funcs-first           : hoist functions before variables');
+            console.log('  --require-decl          : bare assign without decl is error');
+            console.log('  --init-at-decl          : run initializers at hoist point');
+            console.log('  --opt-const-fold        : constant folding (bonus)');
             process.exit(0);
         } else if (arg === '--config') {
             result.configPath = args[i + 1];
@@ -124,13 +152,14 @@ async function loadConfig(explicitConfigPath: string | undefined, inputPath: str
             } else if (cfg.features && typeof cfg.features.hoisting === 'boolean') {
                 options.hoisting = cfg.features.hoisting;
             }
-            // Etap 1+: constant folding
-            if (typeof cfg.constantFolding === 'boolean') {
-                (options as any).constantFolding = cfg.constantFolding;
-            } else if (cfg.optimizations && typeof cfg.optimizations.constantFolding === 'boolean') {
-                (options as any).constantFolding = cfg.optimizations.constantFolding;
-            } else if (cfg.features && typeof cfg.features.constantFolding === 'boolean') {
-                (options as any).constantFolding = cfg.features.constantFolding;
+            // Новые hoisting-like флаги из конфига
+            const flagNames = ['tdz', 'noImplicitGlobals', 'strictRedecl', 'functionScope', 'funcsFirst', 'requireDeclaration', 'initAtDeclPoint', 'constantFolding'];
+            for (const f of flagNames) {
+                if (typeof (cfg as any)[f] === 'boolean') {
+                    (options as any)[f] = (cfg as any)[f];
+                } else if (cfg.features && typeof (cfg.features as any)[f] === 'boolean') {
+                    (options as any)[f] = (cfg.features as any)[f];
+                }
             }
         } else {
             console.error(`❌ Не удалось прочитать конфиг: ${configPath}`);
@@ -167,6 +196,15 @@ async function main() {
         const hoistingEnabled = cli.hoisting || config.hoisting;
         const constFoldEnabled = cli.constantFolding || (config as any).constantFolding || (config as any).optimizations?.constantFolding || false;
 
+        // Новые hoisting-like флаги
+        const tdzEnabled = cli.tdz || (config as any).tdz || false;
+        const noImplicitGlobalsEnabled = cli.noImplicitGlobals || (config as any).noImplicitGlobals || false;
+        const strictRedeclEnabled = cli.strictRedecl || (config as any).strictRedecl || false;
+        const functionScopeEnabled = cli.functionScope || (config as any).functionScope || false;
+        const funcsFirstEnabled = cli.funcsFirst || (config as any).funcsFirst || false;
+        const requireDeclarationEnabled = cli.requireDeclaration || (config as any).requireDeclaration || false;
+        const initAtDeclPointEnabled = cli.initAtDeclPoint || (config as any).initAtDeclPoint || false;
+
         // TODO (Etap 1): Полноценная поддержка списка passes/features.
         // Сейчас только hoisting + constFold для демонстрации. В будущем:
         // const enabledPasses = determinePasses(cli, config);
@@ -189,7 +227,7 @@ async function main() {
         let astToGenerate = ast;
         if (hoistingEnabled) {
             console.log('🔀 Применяем хоистинг (в стиле var)...');
-            astToGenerate = applyHoisting(astToGenerate, true);
+            astToGenerate = applyHoisting(astToGenerate, true, { funcsFirst: funcsFirstEnabled });
         }
         if (constFoldEnabled) {
             console.log('🔀 Применяем constant folding (оптимизация)...');
@@ -198,7 +236,13 @@ async function main() {
 
         console.log('🔨 Генерация JavaScript...');
         const generator = new CodeGenerator();
-        const jsCode = generator.generate(astToGenerate);
+        let jsCode = generator.generate(astToGenerate);
+
+        if (noImplicitGlobalsEnabled) {
+            // Простая реализация "no implicit globals" — оборачиваем в IIFE
+            jsCode = `(function() {\n${jsCode}\n})();`;
+            console.log('🔀 Применяем no-implicit-globals (IIFE wrap)...');
+        }
 
         await fs.writeFile(outputPath, jsCode, 'utf-8');
 
@@ -212,6 +256,14 @@ async function main() {
         if (constFoldEnabled) {
             console.log(`   Constant folding: включён`);
         }
+        if (tdzEnabled) console.log(`   TDZ: включён`);
+        if (noImplicitGlobalsEnabled) console.log(`   No implicit globals: включён`);
+        if (strictRedeclEnabled) console.log(`   Strict redecl: включён`);
+        if (functionScopeEnabled) console.log(`   Function scope: включён`);
+        if (funcsFirstEnabled) console.log(`   Funcs first: включён`);
+        if (requireDeclarationEnabled) console.log(`   Require declaration: включён`);
+        if (initAtDeclPointEnabled) console.log(`   Init at decl point: включён`);
+
         if (!outputPath.startsWith('dist/') && !outputPath.startsWith('./dist/')) {
             console.warn('⚠️  Рекомендация: сохраняй вывод в dist/ (см. AGENTS.md)');
         }

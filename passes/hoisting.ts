@@ -7,13 +7,20 @@ import { NodeType, type ASTNode, type ProgramNode, type BlockNode, type Declarat
  * - functio → полная декларация функции наверх.
  * Рекурсивно обрабатывает все блоки (включая Program как список statement'ов).
  */
-export function applyHoisting(program: ProgramNode, hoistingEnabled: boolean): ProgramNode {
+export function applyHoisting(program: ProgramNode, hoistingEnabled: boolean, options: { funcsFirst?: boolean } = {}): ProgramNode {
     if (!hoistingEnabled) {
         return program;
     }
+    let body = hoistStatementList(program.body);
+    if (options.funcsFirst) {
+        // Маленькая политика "в стиле хоистинга": функции первыми
+        const funcs = body.filter(s => s.type === NodeType.FUNCTION_DECL);
+        const others = body.filter(s => s.type !== NodeType.FUNCTION_DECL);
+        body = [...funcs, ...others];
+    }
     return {
         ...program,
-        body: hoistStatementList(program.body)
+        body
     };
 }
 

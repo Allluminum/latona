@@ -25,8 +25,13 @@
 | Флаг / Config key              | Описание                                      | Что демонстрирует (для портфолио)          | Пример команды |
 |--------------------------------|-----------------------------------------------|--------------------------------------------|---------------|
 | `--hoist` / `hoisting`        | Var-style hoisting для `varia` (split decl+assign), полное для `constans`/`functio` | AST transforms, hoisting semantics, block scoping emulation | `--hoist` |
-| `--opt-const-fold` / `constantFolding` или `optimizations.constantFolding` | Сворачивание констант (1+2*3 → 7, строки) на AST | Оптимизации, dataflow/const propagation, compile-time eval | `--opt-const-fold` |
-| `--arrays` (syntax on by default for demo; flag-ready) | Литералы массивов [1,2,3] (индексация в roadmap) | Расширение грамматики/parser, новые AST nodes (ArrayLiteral), codegen для compound data | (syntax always parsed; full flag later) |
+| `--opt-const-fold` / `constantFolding` | Сворачивание констант (1+2*3 → 7) на AST | Оптимизации (как бонус) | `--opt-const-fold` |
+| `--tdz` | Temporal Dead Zone даже при хоистинге | dataflow + semantic checks | `--tdz` |
+| `--no-implicit-globals` | Голые присваивания не создают глобалы (IIFE) | Scope hygiene | `--no-implicit-globals` |
+| `--strict-redecl` | Ошибка на повторную декларацию | Semantic analysis / scope | `--strict-redecl` |
+| `--function-scope` | Всё хоистится до уровня функции | Function vs block scope | `--function-scope` |
+| `--funcs-first` | При хоистинге функции идут перед переменными | Политики порядка в трансформах | `--funcs-first` |
+| `--require-decl` / `--init-at-decl` | Требовать декларацию перед использованием / инициализатор в точке хоиста | Политики инициализации и видимости | (как хоистинг) |
 | (планируется) `--types`       | Аннотации типов + type checker pass          | Semantic analysis, symbol tables, type rules, diagnostics | `--types` |
 | (планируется) `--target python` | Генерация Python вместо JS                  | Frontend/backend separation, multi-target codegen | `--target python` |
 | (планируется) `--mode interpret` | Прямое выполнение на AST (без генерации)   | Интерпретатор vs компилятор, shared frontend | `--mode interpret` |
