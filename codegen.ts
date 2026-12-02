@@ -17,8 +17,8 @@ export class CodeGenerator {
     private generateProgram(node: ProgramNode): string {
         let prefix = '';
         if (this.hasCreateOrMember(node)) {
-            // Helper for crea Objectum(k, v, ...) — returns plain {} ; "new" feel kept in source via 'crea'
-            prefix = `function Objectum(...args) {\n  const obj = {};\n  for (let i = 0; i < args.length; i += 2) {\n    if (i + 1 < args.length) obj[args[i]] = args[i + 1];\n  }\n  return obj;\n}\n\n`;
+            // Helper for crea Res(k, v, ...) — returns plain {} ; "new" feel kept in source via 'crea'
+            prefix = `function Res(...args) {\n  const obj = {};\n  for (let i = 0; i < args.length; i += 2) {\n    if (i + 1 < args.length) obj[args[i]] = args[i + 1];\n  }\n  return obj;\n}\n\n`;
         }
         return prefix + node.body.map(stmt => this.generateStatement(stmt)).join('\n\n');
     }
@@ -121,7 +121,7 @@ export class CodeGenerator {
                 const elems = (node as any).elements.map((e: ASTNode) => this.generateExpression(e)).join(', ');
                 return `[${elems}]`;
 
-            // Objects (второй вариант): crea Objectum( "name" : "Latona", ... )
+            // Objects: crea Res( "name" : "Latona", ... )
             // Пары properties, flatten в helper.
             case NodeType.CREATE_EXPRESSION:
                 const cr = node as any;
@@ -130,7 +130,7 @@ export class CodeGenerator {
                     flat.push(this.generateExpression(p.key));
                     flat.push(this.generateExpression(p.value));
                 }
-                return `Objectum(${flat.join(', ')})`;
+                return `Res(${flat.join(', ')})`;
 
             // Member access: dot and computed []
             case NodeType.MEMBER_EXPR:
@@ -148,7 +148,7 @@ export class CodeGenerator {
         }
     }
 
-    // Detect if we need to emit Objectum helper (conditional, so old examples without objects keep old output)
+    // Detect if we need to emit Res helper (conditional, so old examples without objects keep old output)
     private hasCreateOrMember(node: ASTNode): boolean {
         const n: any = node;
         if (!n) return false;

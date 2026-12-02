@@ -26,12 +26,9 @@
 - Декларации в `pro (varia i = ...)` (for-init) **не** хоистятся.
 - Изменения типов/эмиссии минимальны и локальны (DeclarationNode.initializer опционален, codegen умеет генерировать `let name;`).
 
-## Дополнительные feature flags (в разработке / roadmap)
-См. README.md (таблица) и план в .grok сессиях.
-- `--opt-const-fold` / constantFolding — уже работает (сворачивание 1+2*3 → 7 и строк).
-- Планируются: arrays/objects, types+checker, multiple targets (--target), interpreter mode и др.
-- Все новые фичи — как composable passes в passes/*.ts + расширения в compile pipeline.
-- При добавлении новой фичи: обновляй README таблицу, примеры в examples/ и dist/, AGENTS если нужно, коммиты после каждого шага.
+## Feature flags
+- Единственный флаг: `--hoist` (var-style hoisting).
+- Включается через CLI или `latona.config.json`.
 
 ## CLI и конфигурация
 - Поддерживай как флаги CLI (`--hoist`, `--config ...`), так и файл `latona.config.json`.
@@ -61,15 +58,14 @@
 
 Если что-то неясно — уточни у пользователя. Всегда обновляй/ссылайся на актуальный план при сложных изменениях.
 
-## Объекты (crea + Objectum)
-- Core language feature (без флага, как массивы в итоге).
-- Создание: `crea Objectum(keyExpr, valueExpr, ...)` — "crea" (лат. создавать) вместо "new"; имя "класса" с большой буквы (Objectum) по соглашению.
+## Объекты (crea + Res)
+- Core language feature (без флага).
+- Создание: `crea Res(keyExpr, valueExpr, ...)` — "crea" (лат. создавать) вместо "new"; "Res" (лат. вещь) вместо "Objectum".
 - Ключ/значение — любое выражение (литерал, ID (functio в т.ч.), nested crea, бинарные и т.д.).
 - Доступ: `obj.prop` (dot) и `obj["key"]` (computed) — MemberExpression.
 - Вызов "методов": `obj.meth(args)` и `obj["meth"](args)` — Call с callee=Member (или expr).
-- В codegen: helper Objectum (conditional, чтобы не ломать старые генерации), emit Objectum(...) или new.
+- В codegen: helper Res (conditional, чтобы не ломать старые генерации), emit Res(...).
 - Parser: обобщённый Call (callee: ASTNode), Member, CreateExpression; postfix chaining после primary.
 - Пример: examples/objects-demo.lat (должен демонстрировать все виды доступа/вызовов + nested + functio-value).
 - Всегда сохранять в dist/, коммит после правок, русский в доках/планах.
 - Взаимодействует с hoisting (инициализаторы с crea переносятся корректно).
-- При добавлении: обновить README таблицу (как core), AGENTS, план, верифицировать запуск + emitted.

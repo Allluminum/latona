@@ -1,7 +1,7 @@
-// Демонстрация объектов Latona (второй вариант).
-// Создание: `crea Objectum( "key" : value , ... )` — пары key : value.
+// Демонстрация объектов Latona.
+// Создание: `crea Res( "key" : value , ... )` — пары key : value.
 // Ключ и значение — любые выражения (nested, функции и т.д.).
-// Без объектного литерала {}. "Класс" Objectum с большой буквы.
+// Без объектного литерала {}. "Res" — лат. "вещь".
 // 
 // Доступ: .prop и ["key"]
 // Вызов методов: .meth() и ["meth"]()
@@ -18,11 +18,11 @@ functio saluto(nomen) {
   reddo "Salve, " + nomen + "!"
 }
 
-varia o1 = crea Objectum(
+varia o1 = crea Res(
   name : "Latona",     // bare ID as key (shorthand -> string "name")
   year : 2026,
   greet : saluto,      // bare ID
-  meta : crea Objectum( nested : verum, "computedKey" + "Test" : 42 )
+  meta : crea Res( nested : verum, "computedKey" + "Test" : 42 )
 )
 
 scribe("=== Простые свойства через dot и [] ===")
@@ -39,7 +39,7 @@ scribe("meta via bracket + inner dot:", o1["meta"].nested)
 
 scribe("=== Объект как значение и внутри блоков ===")
 {
-  constans blockObj = crea Objectum( from : "block", val : 1 + 2 )
+  constans blockObj = crea Res( from : "block", val : 1 + 2 )
   scribe("blockObj.from:", blockObj.from)
   scribe("blockObj val expr:", blockObj.val)
 }

@@ -1,4 +1,4 @@
-function Objectum(...args) {
+function Res(...args) {
   const obj = {};
   for (let i = 0; i < args.length; i += 2) {
     if (i + 1 < args.length) obj[args[i]] = args[i + 1];
@@ -10,7 +10,9 @@ function saluto(nomen) {
   return (("Salve, " + nomen) + "!");
 }
 
-let o1 = Objectum("name", "Latona", "year", 2026, "greet", saluto, "meta", Objectum("nested", "verum", ("computedKey" + "Test"), 42));
+let o1;
+
+o1 = Res("name", "Latona", "year", 2026, "greet", saluto, "meta", Res("nested", "verum", ("computedKey" + "Test"), 42));
 
 console.log("=== Простые свойства через dot и [] ===");
 
@@ -33,7 +35,7 @@ console.log("meta via bracket + inner dot:", o1["meta"].nested);
 console.log("=== Объект как значение и внутри блоков ===");
 
 {
-  const blockObj = Objectum("from", "block", "val", (1 + 2));
+  const blockObj = Res("from", "block", "val", (1 + 2));
 console.log("blockObj.from:", blockObj.from);
 console.log("blockObj val expr:", blockObj.val);
 }
