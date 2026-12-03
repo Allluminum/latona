@@ -67,7 +67,7 @@ export class Lexer {
             if ( ch === C.SLASH && this.next === C.STAR ) { // многострочный
                 this.advance();
                 this.advance();
-                while ( !this.isEOF && !( this.current === C.STAR && this.next === C.SLASH ) ) this.advance();
+                while ( !this.isEOF && !( this.current === (C.STAR as string) && this.next === (C.SLASH as string) ) ) this.advance();
                 if ( !this.isEOF ) {
                     this.advance();
                     this.advance();
@@ -109,14 +109,15 @@ export class Lexer {
     private tryReadOperator(): Token | null {
         if ( C.MULTI_OPERATORS.some( op => op.startsWith( this.current ) ) ) {
             let op = this.current;
-            if ( C.MULTI_OPERATORS.includes( this.current + this.next ) ) {
-                op = this.current + this.next;
+            const twoChar = this.current + this.next;
+            if ( (C.MULTI_OPERATORS as readonly string[]).includes( twoChar ) ) {
+                op = twoChar;
                 this.advance();
             }
             this.advance();
             return { type: TokenType.OPERATOR, value: op, line: this.line, col: this.col - op.length };
         }
-        if ( C.SINGLE_OPERATORS.includes( this.current ) ) {
+        if ( (C.SINGLE_OPERATORS as string).includes( this.current ) ) {
             const op = this.current;
             this.advance();
             return { type: TokenType.OPERATOR, value: op, line: this.line, col: this.col - 1 };
@@ -169,7 +170,7 @@ export class Lexer {
         const startCol = this.col;
         let value = '';
         while ( !this.isEOF && /[a-zA-Z0-9_]/.test( this.current ) ) value += this.advance();
-        const type = C.KEYWORD_SET.has( value ) ? TokenType.KEYWORD : TokenType.IDENTIFIER;
+        const type = (C.KEYWORD_SET as Set<string>).has( value ) ? TokenType.KEYWORD : TokenType.IDENTIFIER;
         return { type, value, line: this.line, col: startCol };
     }
 

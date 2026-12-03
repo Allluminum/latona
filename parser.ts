@@ -94,7 +94,7 @@ export class Parser {
 
     private parseStatement(): ASTNode {
         const value = this.currentToken.value;
-        if (C.KEYWORD_SET.has(value)) {
+        if ((C.KEYWORD_SET as Set<string>).has(value)) {
             switch (value) {
                 case C.KEYWORDS.VARIA:
                 case C.KEYWORDS.CONSTANS:
@@ -289,7 +289,7 @@ export class Parser {
             let expr: ASTNode = { type: NodeType.LITERAL, value: token.value };
             return this.parseMemberOrCall(expr);
         }
-        if (token.type === TokenType.KEYWORD && C.LITERAL_KEYWORDS.has(token.value)) {
+        if (token.type === TokenType.KEYWORD && (C.LITERAL_KEYWORDS as Set<string>).has(token.value)) {
             this.advance();
             let expr: ASTNode = { type: NodeType.LITERAL, value: token.value };
             return this.parseMemberOrCall(expr);

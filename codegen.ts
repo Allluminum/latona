@@ -1,5 +1,11 @@
-import { NodeType, type ASTNode, type ProgramNode, type BlockNode } from './parser.js';
-// Note: ArrayLiteralNode / Create / Member / generalized Call handled via 'as any' for minimal change.
+import { 
+    NodeType, type ASTNode, type ProgramNode, type BlockNode,
+    type DeclarationNode, type FunctionDeclNode, type IfStatementNode,
+    type WhileStatementNode, type ForStatementNode, type ReturnStatementNode,
+    type ExpressionStatementNode, type CallExprNode, type CreateExpressionNode,
+    type MemberExpressionNode, type LiteralNode, type IdentifierNode,
+    type BinaryExprNode, type UnaryExprNode, type AssignmentExprNode
+} from './parser.js';
 import * as C from './constants.js';
 
 export class CodeGenerator {
@@ -25,19 +31,19 @@ export class CodeGenerator {
 
     private generateStatement(node: ASTNode): string {
         switch (node.type) {
-            case NodeType.DECLARATION: return this.generateDeclaration(node);
-            case NodeType.FUNCTION_DECL: return this.generateFunctionDeclaration(node);
-            case NodeType.IF_STATEMENT: return this.generateIfStatement(node);
-            case NodeType.WHILE_STATEMENT: return this.generateWhileStatement(node);
-            case NodeType.FOR_STATEMENT: return this.generateForStatement(node);
-            case NodeType.RETURN_STATEMENT: return this.generateReturnStatement(node);
-            case NodeType.EXPRESSION_STATEMENT: return this.generateExpression(node.expression) + ';';
-            case NodeType.BLOCK: return this.generateBlock(node);
-            default: throw new Error(`Неизвестный тип узла: ${(node as any).type}`);
+            case NodeType.DECLARATION: return this.generateDeclaration(node as DeclarationNode);
+            case NodeType.FUNCTION_DECL: return this.generateFunctionDeclaration(node as FunctionDeclNode);
+            case NodeType.IF_STATEMENT: return this.generateIfStatement(node as IfStatementNode);
+            case NodeType.WHILE_STATEMENT: return this.generateWhileStatement(node as WhileStatementNode);
+            case NodeType.FOR_STATEMENT: return this.generateForStatement(node as ForStatementNode);
+            case NodeType.RETURN_STATEMENT: return this.generateReturnStatement(node as ReturnStatementNode);
+            case NodeType.EXPRESSION_STATEMENT: return this.generateExpression((node as ExpressionStatementNode).expression) + ';';
+            case NodeType.BLOCK: return this.generateBlock(node as BlockNode);
+            default: throw new Error(`Неизвестный тип узла: ${(node as { type: string }).type}`);
         }
     }
 
-    private generateDeclaration(node: any): string {
+    private generateDeclaration(node: DeclarationNode): string {
         const indent = this.getIndent();
         if (!node.initializer) {
             // поддержка var-hoist: чистая декларация без инициализатора (только для varia → let)
@@ -47,27 +53,27 @@ export class CodeGenerator {
         return `${indent}${kind} ${node.name} = ${this.generateExpression(node.initializer)};`;
     }
 
-    private generateFunctionDeclaration(node: any): string {
+    private generateFunctionDeclaration(node: FunctionDeclNode): string {
         const params = node.params.join(', ');
         const body = this.generateBlock(node.body);
         return `${this.getIndent()}function ${node.name}(${params}) ${body}`;
     }
 
-    private generateIfStatement(node: any): string {
+    private generateIfStatement(node: IfStatementNode): string {
         let code = `${this.getIndent()}if (${this.generateExpression(node.condition)}) `;
         code += this.generateBlock(node.thenBranch);
         if (node.elseBranch) code += ` else ${this.generateBlock(node.elseBranch)}`;
         return code;
     }
 
-    private generateWhileStatement(node: any): string {
+    private generateWhileStatement(node: WhileStatementNode): string {
         return `${this.getIndent()}while (${this.generateExpression(node.condition)}) ${this.generateBlock(node.body)}`;
     }
 
-    private generateForStatement(node: any): string {
+    private generateForStatement(node: ForStatementNode): string {
         let init = '';
         if (node.init) {
-            if (node.init.type === NodeType.DECLARATION) init = this.generateDeclaration(node.init).slice(0, -1);
+            if (node.init.type === NodeType.DECLARATION) init = this.generateDeclaration(node.init as DeclarationNode).slice(0, -1);
             else init = this.generateExpression(node.init);
         }
         const condition = node.condition ? this.generateExpression(node.condition) : '';
@@ -75,7 +81,7 @@ export class CodeGenerator {
         return `${this.getIndent()}for (${init}; ${condition}; ${increment}) ${this.generateBlock(node.body)}`;
     }
 
-    private generateReturnStatement(node: any): string {
+    private generateReturnStatement(node: ReturnStatementNode): string {
         return `${this.getIndent()}return ${this.generateExpression(node.argument)};`;
     }
 
@@ -107,78 +113,112 @@ export class CodeGenerator {
             case NodeType.ASSIGNMENT_EXPR:
                 return `${this.generateExpression(node.left)} = ${this.generateExpression(node.right)}`;
 
-            case NodeType.CALL_EXPR:
-                const cargs = node.arguments.map((arg: ASTNode) => this.generateExpression(arg)).join(', ');
-                const calleeNode = (node as any).callee;
-                if (calleeNode && calleeNode.type === NodeType.IDENTIFIER && calleeNode.name === C.KEYWORDS.SCRIBE) {
+            case NodeType.CALL_EXPR: {
+                const callNode = node as CallExprNode;
+                const cargs = callNode.arguments.map((arg: ASTNode) => this.generateExpression(arg)).join(', ');
+                const calleeNode = callNode.callee;
+                if (calleeNode.type === NodeType.IDENTIFIER && (calleeNode as IdentifierNode).name === C.KEYWORDS.SCRIBE) {
                     return `console.log(${cargs})`;
                 }
                 const calleeCode = this.generateExpression(calleeNode);
                 return `${calleeCode}(${cargs})`;
+            }
 
             // Objects: crea Res( "name" : "Latona", ... )
             // Пары properties, flatten в helper.
             // Series: crea Series( 1, 2, 3 ) → [1, 2, 3]
-            case NodeType.CREATE_EXPRESSION:
-                const cr = node as any;
+            case NodeType.CREATE_EXPRESSION: {
+                const cr = node as CreateExpressionNode;
                 // Series: генерируем массив [elem1, elem2, ...]
                 if (cr.className === 'Series') {
-                    const elems = cr.properties.map((p: any) => this.generateExpression(p.value)).join(', ');
+                    const elems = cr.properties.map(p => this.generateExpression(p.value)).join(', ');
                     return `[${elems}]`;
                 }
                 // Res: генерируем Res(key1, val1, key2, val2, ...)
                 const flat: string[] = [];
-                for (const p of (cr.properties || [])) {
+                for (const p of cr.properties) {
                     flat.push(this.generateExpression(p.key));
                     flat.push(this.generateExpression(p.value));
                 }
                 return `Res(${flat.join(', ')})`;
+            }
 
             // Member access: dot and computed []
-            case NodeType.MEMBER_EXPR:
-                const m = node as any;
+            case NodeType.MEMBER_EXPR: {
+                const m = node as MemberExpressionNode;
                 const objCode = this.generateExpression(m.object);
                 if (m.computed) {
                     return `${objCode}[${this.generateExpression(m.property)}]`;
                 } else {
-                    const propName = m.property && m.property.name ? m.property.name : this.generateExpression(m.property);
+                    const propName = m.property.type === NodeType.IDENTIFIER ? (m.property as IdentifierNode).name : this.generateExpression(m.property);
                     return `${objCode}.${propName}`;
                 }
+            }
 
             default:
-                throw new Error(`Неизвестный тип выражения: ${(node as any).type}`);
+                throw new Error(`Неизвестный тип выражения: ${(node as { type: string }).type}`);
         }
     }
 
     // Detect if we need to emit Res helper (conditional, so old examples without objects keep old output)
     private hasCreateOrMember(node: ASTNode): boolean {
-        const n: any = node;
-        if (!n) return false;
-        if (n.type === NodeType.CREATE_EXPRESSION || n.type === NodeType.MEMBER_EXPR) return true;
-        if (n.type === NodeType.CALL_EXPR) {
-            if (this.hasCreateOrMember(n.callee)) return true;
-            if (Array.isArray(n.arguments)) for (const a of n.arguments) if (this.hasCreateOrMember(a)) return true;
-        }
-        if (n.expression && this.hasCreateOrMember(n.expression)) return true; // ExpressionStatement (after hoisting assign right may hold Create)
-        if (n.initializer && this.hasCreateOrMember(n.initializer)) return true;
-        if (Array.isArray(n.arguments)) for (const a of n.arguments) if (this.hasCreateOrMember(a)) return true;
-        if (Array.isArray(n.properties)) {
-            for (const p of n.properties) {
-                if (this.hasCreateOrMember(p.key)) return true;
-                if (this.hasCreateOrMember(p.value)) return true;
+        if (!node) return false;
+        switch (node.type) {
+            case NodeType.CREATE_EXPRESSION:
+                return true; // сам факт crea Res/Series → нужен helper
+            case NodeType.MEMBER_EXPR:
+                return true; // сам факт member access → нужен helper
+            case NodeType.CALL_EXPR: {
+                const callNode = node as CallExprNode;
+                if (this.hasCreateOrMember(callNode.callee)) return true;
+                for (const a of callNode.arguments) if (this.hasCreateOrMember(a)) return true;
+                return false;
             }
+            case NodeType.EXPRESSION_STATEMENT:
+                return this.hasCreateOrMember((node as ExpressionStatementNode).expression);
+            case NodeType.DECLARATION: {
+                const declNode = node as DeclarationNode;
+                return declNode.initializer ? this.hasCreateOrMember(declNode.initializer) : false;
+            }
+            case NodeType.FUNCTION_DECL:
+                return this.hasCreateOrMember((node as FunctionDeclNode).body);
+            case NodeType.BLOCK:
+            case NodeType.PROGRAM: {
+                const blockNode = node as BlockNode | ProgramNode;
+                for (const b of blockNode.body) if (this.hasCreateOrMember(b)) return true;
+                return false;
+            }
+            case NodeType.BINARY_EXPR: {
+                const binNode = node as BinaryExprNode;
+                return this.hasCreateOrMember(binNode.left) || this.hasCreateOrMember(binNode.right);
+            }
+            case NodeType.UNARY_EXPR:
+                return this.hasCreateOrMember((node as UnaryExprNode).argument);
+            case NodeType.ASSIGNMENT_EXPR: {
+                const assignNode = node as AssignmentExprNode;
+                return this.hasCreateOrMember(assignNode.left) || this.hasCreateOrMember(assignNode.right);
+            }
+            case NodeType.RETURN_STATEMENT:
+                return this.hasCreateOrMember((node as ReturnStatementNode).argument);
+            case NodeType.IF_STATEMENT: {
+                const ifNode = node as IfStatementNode;
+                if (this.hasCreateOrMember(ifNode.condition)) return true;
+                if (this.hasCreateOrMember(ifNode.thenBranch)) return true;
+                return ifNode.elseBranch ? this.hasCreateOrMember(ifNode.elseBranch) : false;
+            }
+            case NodeType.WHILE_STATEMENT: {
+                const whileNode = node as WhileStatementNode;
+                return this.hasCreateOrMember(whileNode.condition) || this.hasCreateOrMember(whileNode.body);
+            }
+            case NodeType.FOR_STATEMENT: {
+                const forNode = node as ForStatementNode;
+                if (forNode.init && this.hasCreateOrMember(forNode.init)) return true;
+                if (forNode.condition && this.hasCreateOrMember(forNode.condition)) return true;
+                if (forNode.increment && this.hasCreateOrMember(forNode.increment)) return true;
+                return this.hasCreateOrMember(forNode.body);
+            }
+            default:
+                return false;
         }
-        if (n.object && this.hasCreateOrMember(n.object)) return true;
-        if (n.property && this.hasCreateOrMember(n.property)) return true;
-        if (Array.isArray(n.body)) for (const b of n.body) if (this.hasCreateOrMember(b)) return true;
-        if (n.left && this.hasCreateOrMember(n.left)) return true;
-        if (n.right && this.hasCreateOrMember(n.right)) return true;
-        if (n.argument && this.hasCreateOrMember(n.argument)) return true;
-        if (n.condition && this.hasCreateOrMember(n.condition)) return true;
-        if (n.thenBranch && this.hasCreateOrMember(n.thenBranch)) return true;
-        if (n.elseBranch && this.hasCreateOrMember(n.elseBranch)) return true;
-        if (n.init && this.hasCreateOrMember(n.init)) return true;
-        if (n.increment && this.hasCreateOrMember(n.increment)) return true;
-        return false;
     }
 }
