@@ -129,16 +129,49 @@ export class Lexer {
         const startLine = this.line;
         const startCol = this.col;
         let value = '';
-        this.advance();
-        while ( !this.isEOF ) {
+        this.advance(); // открывающая кавычка
+        while ( !this.isEOF && this.current !== C.NEWLINE ) {
             const ch = this.current;
             if ( ch === quote ) {
                 this.advance();
                 return { type: TokenType.STRING, value, line: startLine, col: startCol };
             }
+            if ( ch === C.BACKSLASH ) {
+                const escLine = this.line;
+                const escCol = this.col;
+                this.advance();
+                const decoded = this.readEscape();
+                if ( decoded.ok ) {
+                    value += decoded.value;
+                    continue;
+                }
+                return {
+                    type: TokenType.ERROR,
+                    value: decoded.raw,
+                    line: escLine,
+                    col: escCol,
+                    message: `Неизвестная escape-последовательность '\\${ decoded.raw }'`
+                };
+            }
             value += this.advance();
         }
+        // строка не может переноситься: перевод строки или конец файла до закрывающей кавычки
         return { type: TokenType.ERROR, value, line: startLine, col: startCol, message: 'Не закрытая строка' };
+    }
+
+    /** Читает escape-последовательность после обратного слэша: \n \t \r \0 \\ \" \' \uXXXX. */
+    private readEscape(): { ok: true; value: string } | { ok: false; raw: string } {
+        if ( this.isEOF || this.current === C.NEWLINE ) return { ok: false, raw: '' };
+        const ch = this.advance();
+        const simple = C.SIMPLE_ESCAPES[ch];
+        if ( simple !== undefined ) return { ok: true, value: simple };
+        if ( ch === 'u' ) {
+            let hex = '';
+            while ( hex.length < 4 && /[0-9a-fA-F]/.test( this.current ) ) hex += this.advance();
+            if ( hex.length === 4 ) return { ok: true, value: String.fromCharCode( parseInt( hex, 16 ) ) };
+            return { ok: false, raw: 'u' + hex };
+        }
+        return { ok: false, raw: ch };
     }
 
     private readNumber(): Token {
@@ -179,12 +212,8 @@ export class Lexer {
         let token: Token;
         do {
             token = this.nextToken();
-            if ( token.type !== TokenType.ERROR ) tokens.push( token );
-            else {
-                console.error( `[Lexer] Ошибка ${ token.line }:${ token.col } → ${ token.message }` );
-                tokens.push( token );
-                break;
-            }
+            tokens.push( token );
+            if ( token.type === TokenType.ERROR ) break; // парсер превратит ERROR-токен в исключение с позицией
         } while ( token.type !== TokenType.EOF );
         return tokens;
     }

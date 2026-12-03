@@ -36,7 +36,9 @@ export interface UnaryExprNode { type: NodeType.UNARY_EXPR; operator: string; ar
 export interface AssignmentExprNode { type: NodeType.ASSIGNMENT_EXPR; left: ASTNode; right: ASTNode; }
 export interface CallExprNode { type: NodeType.CALL_EXPR; callee: ASTNode; arguments: ASTNode[]; } // generalized: callee can be Identifier or MemberExpr (for o.method() / o["meth"]())
 export interface IdentifierNode { type: NodeType.IDENTIFIER; name: string; }
-export interface LiteralNode { type: NodeType.LITERAL; value: string; }
+/** Значение литерала уже типизировано: number, string, boolean (verum/falsum) или null (nihil). */
+export type LiteralValue = number | string | boolean | null;
+export interface LiteralNode { type: NodeType.LITERAL; value: LiteralValue; }
 
 // Objects support
 // Creation syntax: crea Res( "name" : "Latona", "year" : 2026, "greet" : saluto, ... )
@@ -64,6 +66,10 @@ export class Parser {
         const lexer = new Lexer(source);
         this.tokens = lexer.tokenize();
         if (options.debugTokens ?? true) console.log(this.tokens);
+        const lexError = this.tokens.find(t => t.type === TokenType.ERROR);
+        if (lexError) {
+            throw new Error(`${lexError.message ?? 'Ошибка лексера'} (строка ${lexError.line}, столбец ${lexError.col})`);
+        }
         this.currentToken = this.tokens[0] || { type: TokenType.EOF, value: '', line: 1, col: 1 };
     }
 
@@ -206,8 +212,12 @@ export class Parser {
     private parseExpression(): ASTNode { return this.parseAssignment(); }
 
     private parseAssignment(): ASTNode {
-        let left = this.parseLogicalOr();
+        const left = this.parseLogicalOr();
+        const assignToken = this.currentToken;
         if (this.match(TokenType.OPERATOR, C.ASSIGN)) {
+            if (left.type !== NodeType.IDENTIFIER && left.type !== NodeType.MEMBER_EXPR) {
+                throw new Error(`Нельзя присвоить значение этому выражению: слева от '=' должно быть имя, obj.prop или obj[key] (строка ${assignToken.line}, столбец ${assignToken.col})`);
+            }
             const right = this.parseAssignment();
             return { type: NodeType.ASSIGNMENT_EXPR, left, right };
         }
@@ -289,15 +299,18 @@ export class Parser {
     private parsePrimary(): ASTNode {
         const token = this.currentToken;
 
-        if (token.type === TokenType.NUMBER || token.type === TokenType.STRING) {
+        if (token.type === TokenType.NUMBER) {
             this.advance();
-            let expr: ASTNode = { type: NodeType.LITERAL, value: token.value };
-            return this.parseMemberOrCall(expr);
+            return this.parseMemberOrCall({ type: NodeType.LITERAL, value: Number(token.value) });
+        }
+        if (token.type === TokenType.STRING) {
+            this.advance();
+            return this.parseMemberOrCall({ type: NodeType.LITERAL, value: token.value });
         }
         if (token.type === TokenType.KEYWORD && (C.LITERAL_KEYWORDS as Set<string>).has(token.value)) {
             this.advance();
-            let expr: ASTNode = { type: NodeType.LITERAL, value: token.value };
-            return this.parseMemberOrCall(expr);
+            const value = token.value === C.KEYWORDS.VERUM ? true : token.value === C.KEYWORDS.FALSUM ? false : null;
+            return this.parseMemberOrCall({ type: NodeType.LITERAL, value });
         }
 
         // crea Res( "name" : "Latona", "year" : 2026, greet : saluto, ... )
@@ -321,7 +334,7 @@ export class Parser {
                 }
                 this.expect(TokenType.PUNCTUATION, C.CLOSE_PAREN);
                 // Используем CreateExpression с пустыми ключами для Series
-                const properties = elements.map(el => ({ key: { type: NodeType.LITERAL, value: '0' } as LiteralNode, value: el }));
+                const properties = elements.map(el => ({ key: { type: NodeType.LITERAL, value: 0 } as LiteralNode, value: el }));
                 let create: ASTNode = { type: NodeType.CREATE_EXPRESSION, className: 'Series', properties } as CreateExpressionNode;
                 return this.parseMemberOrCall(create);
             }

@@ -1,0 +1,7 @@
+// escape-последовательности в строках
+scribe("a\tb")
+scribe("quote: \"hi\" and 'single'")
+scribe('it\'s')
+scribe("back\\slash")
+scribe("line1\nline2")
+scribe("\u0041\u00e9")

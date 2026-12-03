@@ -95,11 +95,7 @@ export class CodeGenerator {
     private generateExpression(node: ASTNode): string {
         switch (node.type) {
             case NodeType.LITERAL:
-                if (node.value === C.KEYWORDS.VERUM) return '"verum"';
-                if (node.value === C.KEYWORDS.FALSUM) return '"falsum"';
-                if (node.value === C.KEYWORDS.NIHIL) return '"nihil"';
-                if (!isNaN(Number(node.value))) return node.value;
-                return `"${node.value.replace(/"/g, '\\"')}"`;
+                return this.generateLiteral(node as LiteralNode);
 
             case NodeType.IDENTIFIER:
                 return node.name;
@@ -158,6 +154,14 @@ export class CodeGenerator {
             default:
                 throw new Error(`Неизвестный тип выражения: ${(node as { type: string }).type}`);
         }
+    }
+
+    private generateLiteral(node: LiteralNode): string {
+        const v = node.value;
+        if (v === null) return 'null';
+        if (typeof v === 'string') return JSON.stringify(v); // экранирует кавычки, \\, переводы строк
+        if (typeof v === 'number' && v < 0) return `(${v})`; // чтобы `a - -1` не превратилось в `a --1`
+        return String(v);
     }
 
     // Detect if we need to emit Res helper (conditional, so old examples without objects keep old output)

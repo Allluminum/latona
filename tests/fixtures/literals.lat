@@ -1,0 +1,9 @@
+// verum/falsum/nihil — настоящие true/false/null; строка "42" остаётся строкой
+si (falsum) { scribe("falsum truthy") } alias { scribe("falsum ok") }
+si (verum) { scribe("verum ok") }
+scribe(verum, falsum, nihil, nihil == nihil)
+constans s = "42"
+scribe(s + 1)
+constans e = ""
+scribe("[" + e + "]")
+scribe(0.5 + .25, -3)

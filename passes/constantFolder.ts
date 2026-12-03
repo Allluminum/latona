@@ -1,9 +1,10 @@
-import { NodeType, type ASTNode, type ProgramNode, type BinaryExprNode, type UnaryExprNode, type LiteralNode } from '../parser.js';
+import { NodeType, type ASTNode, type ProgramNode, type LiteralValue } from '../parser.js';
 
 /**
  * Constant Folding pass.
  * Сворачивает константные выражения на этапе AST.
- * Пример: 1 + 2 * 3 → 7 , "a" + "b" → "ab" , !false → "verum" (с учетом текущей семантики литералов).
+ * Пример: 1 + 2 * 3 → 7 , "a" + "b" → "ab" , !falsum → verum.
+ * Семантика совпадает с JS (сгенерированный код использует те же операторы).
  *
  * Это демонстрация оптимизационного AST-трансформа (типичная фаза компилятора).
  * Включается флагом --opt-const-fold или в config "optimizations.constantFolding": true.
@@ -51,7 +52,7 @@ function foldStatement(node: ASTNode): ASTNode {
         case NodeType.FOR_STATEMENT:
             return {
                 ...node,
-                init: node.init ? (node.init.type === NodeType.DECLARATION ? foldStatement(node.init) : foldExpression(node.init as any)) : null,
+                init: node.init ? (node.init.type === NodeType.DECLARATION ? foldStatement(node.init) : foldExpression(node.init)) : null,
                 condition: node.condition ? foldExpression(node.condition) : null,
                 increment: node.increment ? foldExpression(node.increment) : null,
                 body: { ...node.body, body: node.body.body.map(foldStatement) }
@@ -68,127 +69,73 @@ function foldStatement(node: ASTNode): ASTNode {
 }
 
 function foldExpression(node: ASTNode): ASTNode {
-    if (node.type === NodeType.BINARY_EXPR) {
-        const left = foldExpression(node.left);
-        const right = foldExpression(node.right);
-
-        if (left.type === NodeType.LITERAL && right.type === NodeType.LITERAL) {
-            const folded = tryFoldBinary(node.operator, (left as LiteralNode).value, (right as LiteralNode).value);
-            if (folded) {
-                return { type: NodeType.LITERAL, value: folded };
+    switch (node.type) {
+        case NodeType.BINARY_EXPR: {
+            const left = foldExpression(node.left);
+            const right = foldExpression(node.right);
+            if (left.type === NodeType.LITERAL && right.type === NodeType.LITERAL) {
+                const folded = tryFoldBinary(node.operator, left.value, right.value);
+                if (folded) return { type: NodeType.LITERAL, value: folded.value };
             }
+            return { ...node, left, right };
         }
-        return { ...node, left, right };
-    }
-
-    if (node.type === NodeType.UNARY_EXPR) {
-        const arg = foldExpression(node.argument);
-        if (arg.type === NodeType.LITERAL) {
-            const folded = tryFoldUnary(node.operator, (arg as LiteralNode).value);
-            if (folded) {
-                return { type: NodeType.LITERAL, value: folded };
+        case NodeType.UNARY_EXPR: {
+            const argument = foldExpression(node.argument);
+            if (argument.type === NodeType.LITERAL) {
+                const folded = tryFoldUnary(node.operator, argument.value);
+                if (folded) return { type: NodeType.LITERAL, value: folded.value };
             }
+            return { ...node, argument };
         }
-        return { ...node, argument: arg };
+        case NodeType.ASSIGNMENT_EXPR:
+            return { ...node, right: foldExpression(node.right) };
+        case NodeType.CALL_EXPR:
+            return { ...node, callee: foldExpression(node.callee), arguments: node.arguments.map(foldExpression) };
+        case NodeType.CREATE_EXPRESSION:
+            return {
+                ...node,
+                properties: node.properties.map(p => ({ key: foldExpression(p.key), value: foldExpression(p.value) }))
+            };
+        case NodeType.MEMBER_EXPR:
+            return { ...node, object: foldExpression(node.object), property: foldExpression(node.property) };
+        default:
+            return node;
     }
-
-    if (node.type === NodeType.ASSIGNMENT_EXPR) {
-        return {
-            ...node,
-            right: foldExpression(node.right)
-        };
-    }
-
-    // Call args etc. can be folded recursively if needed, but for now basic.
-    if (node.type === NodeType.CALL_EXPR) {
-        const c = node as any;
-        return {
-            ...node,
-            callee: foldExpression(c.callee),
-            arguments: (c.arguments || []).map(foldExpression)
-        };
-    }
-
-    if (node.type === NodeType.CREATE_EXPRESSION) {
-        const cr = node as any;
-        return {
-            ...node,
-            properties: (cr.properties || []).map((p: any) => ({
-                key: foldExpression(p.key),
-                value: foldExpression(p.value)
-            }))
-        };
-    }
-
-    if (node.type === NodeType.MEMBER_EXPR) {
-        const m = node as any;
-        return {
-            ...node,
-            object: foldExpression(m.object),
-            property: foldExpression(m.property)
-        };
-    }
-
-    return node;
 }
 
-function tryFoldBinary(op: string, leftVal: string, rightVal: string): string | null {
-    const lNum = Number(leftVal);
-    const rNum = Number(rightVal);
-    const lIsNum = !isNaN(lNum);
-    const rIsNum = !isNaN(rNum);
+/** Обёртка { value }, потому что null — допустимый результат свёртки (nihil). */
+type Folded = { value: LiteralValue } | null;
 
-    // Numbers
-    if (lIsNum && rIsNum) {
+function tryFoldBinary(op: string, l: LiteralValue, r: LiteralValue): Folded {
+    if (typeof l === 'number' && typeof r === 'number') {
         switch (op) {
-            case '+': return String(lNum + rNum);
-            case '-': return String(lNum - rNum);
-            case '*': return String(lNum * rNum);
-            case '/': return rNum !== 0 ? String(lNum / rNum) : null;
-            case '%': return rNum !== 0 ? String(lNum % rNum) : null;
-            case '==': return lNum === rNum ? 'verum' : 'falsum';
-            case '!=': return lNum !== rNum ? 'verum' : 'falsum';
-            case '<': return lNum < rNum ? 'verum' : 'falsum';
-            case '>': return lNum > rNum ? 'verum' : 'falsum';
-            case '<=': return lNum <= rNum ? 'verum' : 'falsum';
-            case '>=': return lNum >= rNum ? 'verum' : 'falsum';
+            case '+': return { value: l + r };
+            case '-': return { value: l - r };
+            case '*': return { value: l * r };
+            case '/': return r !== 0 ? { value: l / r } : null;
+            case '%': return r !== 0 ? { value: l % r } : null;
+            case '<': return { value: l < r };
+            case '>': return { value: l > r };
+            case '<=': return { value: l <= r };
+            case '>=': return { value: l >= r };
         }
     }
-
-    // String concat only for +
-    if (op === '+' && !lIsNum && !rIsNum) {
-        // AST literal values for strings are the raw content (without quotes in most cases here).
-        // To make robust for demo, strip outer quotes if present.
-        const cleanL = leftVal.replace(/^["']|["']$/g, '');
-        const cleanR = rightVal.replace(/^["']|["']$/g, '');
-        return cleanL + cleanR;
+    if (op === '+' && (typeof l === 'string' || typeof r === 'string')) {
+        return { value: String(l) + String(r) };
     }
-
-    // Booleans via verum/falsum (current literals are strings "verum")
-    if (op === '&&') {
-        const lTrue = leftVal === 'verum' || (lIsNum && lNum !== 0);
-        const rTrue = rightVal === 'verum' || (rIsNum && rNum !== 0);
-        return (lTrue && rTrue) ? 'verum' : 'falsum';
+    switch (op) {
+        // codegen выдаёт нестрогие == / !=, поэтому и сворачиваем нестрого
+        case '==': return { value: l == r };
+        case '!=': return { value: l != r };
+        // как в JS: && и || возвращают один из операндов
+        case '&&': return { value: l ? r : l };
+        case '||': return { value: l ? l : r };
     }
-    if (op === '||') {
-        const lTrue = leftVal === 'verum' || (lIsNum && lNum !== 0);
-        const rTrue = rightVal === 'verum' || (rIsNum && rNum !== 0);
-        return (lTrue || rTrue) ? 'verum' : 'falsum';
-    }
-
     return null;
 }
 
-function tryFoldUnary(op: string, argVal: string): string | null {
-    const num = Number(argVal);
-    const isNum = !isNaN(num);
-
-    if (op === '-' && isNum) {
-        return String(-num);
-    }
-    if (op === '!') {
-        const isTrue = argVal === 'verum' || (isNum && num !== 0);
-        return isTrue ? 'falsum' : 'verum';
-    }
+function tryFoldUnary(op: string, v: LiteralValue): Folded {
+    if (op === '-' && typeof v === 'number') return { value: -v };
+    if (op === '!') return { value: !v };
     return null;
 }

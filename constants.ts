@@ -29,6 +29,18 @@ export const STAR = '*' as const;
 export const DOUBLE_QUOTE = '"' as const;
 export const SINGLE_QUOTE = "'" as const;
 export const DOT = '.' as const;
+export const BACKSLASH = '\\' as const;
+
+/** Однобуквенные escape-последовательности в строках (после обратного слэша). */
+export const SIMPLE_ESCAPES: Readonly<Record<string, string>> = {
+    n: '\n',
+    t: '\t',
+    r: '\r',
+    '0': '\0',
+    '\\': '\\',
+    '"': '"',
+    "'": "'"
+};
 
 export const ASSIGN = '=' as const;
 export const OPEN_PAREN = '(' as const;
