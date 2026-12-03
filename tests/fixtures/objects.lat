@@ -1,0 +1,13 @@
+// Объекты: crea Res, доступ через . и [], вызовы методов
+functio saluto(nomen) { reddo "Salve, " + nomen + "!" }
+
+constans o = crea Res(
+  name : "Latona",
+  greet : saluto,
+  meta : crea Res( deep : 1 + 2, "k" + "ey" : "computed" )
+)
+scribe(o.name, o["name"])
+scribe(o.greet("mundi"), o["greet"]("orbis"))
+scribe(o.meta.deep, o["meta"].key)
+o.name = "Nova"
+scribe(o.name)

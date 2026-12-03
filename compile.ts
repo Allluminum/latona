@@ -1,17 +1,7 @@
 // compile.ts
-import { Parser } from './parser.js';
-import { CodeGenerator } from './codegen.js';
-import { applyHoisting } from './passes/hoisting.js';
+import { compileSource, type CompileOptions } from './compiler.js';
 import fs from 'fs/promises';
 import path from 'path';
-
-/**
- * CompileOptions — простая структура для feature flags.
- * Пока поддерживается только hoisting.
- */
-export interface CompileOptions {
-    hoisting: boolean;
-}
 
 async function fileExists(p: string): Promise<boolean> {
     try {
@@ -131,19 +121,11 @@ async function main() {
         console.log(`📄 Читаем ${inputPath}...`);
         const latonaCode = await fs.readFile(inputPath, 'utf-8');
 
-        console.log('🔄 Парсинг...');
-        const parser = new Parser(latonaCode);
-        const ast = parser.parse();
-
-        let astToGenerate = ast;
+        console.log('🔄 Парсинг и генерация JavaScript...');
         if (hoistingEnabled) {
             console.log('🔀 Применяем хоистинг (в стиле var)...');
-            astToGenerate = applyHoisting(astToGenerate, true);
         }
-
-        console.log('🔨 Генерация JavaScript...');
-        const generator = new CodeGenerator();
-        const jsCode = generator.generate(astToGenerate);
+        const jsCode = compileSource(latonaCode, { hoisting: hoistingEnabled });
 
         await fs.writeFile(outputPath, jsCode, 'utf-8');
 

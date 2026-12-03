@@ -6,7 +6,9 @@
     "build": "tsc",
     "start": "node dist/test.js",
     "dev": "tsx test.ts",
-    "compile": "tsx compile.ts"
+    "compile": "tsx compile.ts",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

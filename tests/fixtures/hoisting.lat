@@ -1,0 +1,9 @@
+// @hoist
+// varia: объявление наверх, присваивание на месте; functio: целиком наверх
+scribe("before", x)
+varia x = 1
+scribe("after", x)
+
+functio f() { reddo g() }
+scribe(f())
+functio g() { reddo "g" }

@@ -50,15 +50,20 @@ export interface MemberExpressionNode { type: NodeType.MEMBER_EXPR; object: ASTN
 
 export type ASTNode = ProgramNode | DeclarationNode | FunctionDeclNode | IfStatementNode | WhileStatementNode | ForStatementNode | ReturnStatementNode | ExpressionStatementNode | BlockNode | BinaryExprNode | UnaryExprNode | AssignmentExprNode | CallExprNode | IdentifierNode | LiteralNode | CreateExpressionNode | MemberExpressionNode;
 
+export interface ParserOptions {
+    /** Печатать токены в консоль (отладочный лог). По умолчанию включено. */
+    debugTokens?: boolean;
+}
+
 export class Parser {
     private tokens: Token[] = [];
     private pos = 0;
     private currentToken: Token;
 
-    constructor(source: string) {
+    constructor(source: string, options: ParserOptions = {}) {
         const lexer = new Lexer(source);
         this.tokens = lexer.tokenize();
-        console.log(this.tokens)
+        if (options.debugTokens ?? true) console.log(this.tokens);
         this.currentToken = this.tokens[0] || { type: TokenType.EOF, value: '', line: 1, col: 1 };
     }
 

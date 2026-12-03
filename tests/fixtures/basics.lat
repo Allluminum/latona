@@ -1,0 +1,19 @@
+// Арифметика, функции, ветвления, циклы
+varia x = 3
+constans y = 4
+scribe("sum", x + y, x * y - 1, y / 2, 7 % 3)
+
+functio fact(n) {
+  si (n <= 1) { reddo 1 } alias { reddo n * fact(n - 1) }
+}
+scribe("fact", fact(5))
+
+varia i = 0
+dum (i < 3) {
+  scribe("dum", i)
+  i = i + 1
+}
+
+pro (varia j = 0; j < 2; j = j + 1) {
+  scribe("pro", j)
+}

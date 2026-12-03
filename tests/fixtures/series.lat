@@ -1,0 +1,8 @@
+// Массивы: crea Series, индексы, методы
+varia a = crea Series(10, 20, 30)
+scribe(a.length, a[0], a[2])
+a[1] = 25
+a.push(40)
+scribe(a.pop(), a.length, a[1])
+constans m = crea Series(crea Series(1, 2), crea Series(3, 4))
+scribe(m[1][0])
