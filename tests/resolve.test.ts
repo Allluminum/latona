@@ -1,0 +1,92 @@
+// Семантические ошибки: программа синтаксически верна, но использует имена неправильно.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { compileSource } from '../compiler.js';
+import { CompileError } from '../diagnostics.js';
+
+function diagnostics(source: string, hoisting = false): string[] {
+    try {
+        compileSource(source, { hoisting, debugTokens: false });
+        return [];
+    } catch (e) {
+        if (!(e instanceof CompileError)) throw e;
+        return e.diagnostics.map(d => `${d.loc?.line}:${d.loc?.col} ${d.message}`);
+    }
+}
+
+test('неизвестное имя', () => {
+    assert.deepEqual(diagnostics('varia x = 1\nscribe(y)'), ["2:8 Неизвестное имя 'y'"]);
+});
+
+test('try/catch из JS — не конструкция Latona', () => {
+    assert.deepEqual(diagnostics('try {\n  scribe(1)\n}'), ["1:1 Неизвестное имя 'try'"]);
+});
+
+test('присваивание без объявления', () => {
+    assert.deepEqual(diagnostics('undeclared = 42'), ["1:1 Присваивание необъявленному имени 'undeclared': объяви его через varia"]);
+});
+
+test('присваивание константе и функции', () => {
+    assert.deepEqual(diagnostics('constans c = 1\nc = 2\nfunctio f() { reddo 1 }\nf = 3'), [
+        "2:1 Нельзя присвоить значение 'c': это константа",
+        "4:1 Нельзя присвоить значение 'f': это функция",
+    ]);
+});
+
+test('использование до объявления в той же функции', () => {
+    assert.deepEqual(diagnostics('scribe(x)\nvaria x = 1'), ["1:8 'x' используется до объявления"]);
+    assert.deepEqual(diagnostics('varia x = x + 1'), ["1:11 'x' используется до объявления"]);
+});
+
+test('из вложенной функции раньше объявления обращаться можно', () => {
+    assert.deepEqual(diagnostics('functio f() { reddo later }\nvaria later = 1\nscribe(f())'), []);
+});
+
+test('функции видны во всём блоке (как в JS)', () => {
+    assert.deepEqual(diagnostics('scribe(f())\nfunctio f() { reddo 1 }'), []);
+});
+
+test('блочная область видимости', () => {
+    assert.deepEqual(diagnostics('si (verum) { varia inner = 1 }\nscribe(inner)'), ["2:8 Неизвестное имя 'inner'"]);
+    assert.deepEqual(diagnostics('pro (varia i = 0; i < 1; i = i + 1) { }\nscribe(i)'), ["2:8 Неизвестное имя 'i'"]);
+});
+
+test('затенение во вложенном блоке разрешено', () => {
+    assert.deepEqual(diagnostics('varia x = 1\n{ varia x = 2\n scribe(x) }'), []);
+});
+
+test('повторное объявление', () => {
+    assert.deepEqual(diagnostics('varia x = 1\nconstans x = 2'), ["2:10 'x' уже объявлено в этой области"]);
+    assert.deepEqual(diagnostics('functio f(a, a) { reddo a }'), ["1:9 'a' уже объявлено в этой области"]);
+    assert.deepEqual(diagnostics('functio f(a) { varia a = 1\nreddo a }'), ["1:22 'a' уже объявлено в этой области"]);
+});
+
+test('reddo вне функции', () => {
+    assert.deepEqual(diagnostics('reddo 1'), ['1:1 reddo можно использовать только внутри functio']);
+});
+
+test('зарезервированные слова JS', () => {
+    assert.deepEqual(diagnostics('varia class = 1'), ["1:7 Имя 'class' зарезервировано в JavaScript, выбери другое"]);
+    assert.deepEqual(diagnostics('varia console = 1'), ["1:7 Имя 'console' зарезервировано в JavaScript, выбери другое"]);
+});
+
+test('встроенные имена JS доступны, но не присваиваются', () => {
+    assert.deepEqual(diagnostics('scribe(Math.max(1, 2), JSON.stringify(nihil))'), []);
+    assert.deepEqual(diagnostics('Math = 1'), ["1:1 Нельзя присвоить встроенному имени 'Math'"]);
+});
+
+test('имена свойств — не переменные', () => {
+    assert.deepEqual(diagnostics('constans o = crea Res(a : 1)\nscribe(o.a, o.missing)'), []);
+});
+
+test('все ошибки сообщаются сразу, по порядку', () => {
+    assert.deepEqual(diagnostics('scribe(a)\nscribe(b)\nreddo 1'), [
+        "1:8 Неизвестное имя 'a'",
+        "2:8 Неизвестное имя 'b'",
+        '3:1 reddo можно использовать только внутри functio',
+    ]);
+});
+
+test('с хоистингом varia можно использовать до объявления', () => {
+    assert.deepEqual(diagnostics('scribe(x)\nvaria x = 1', true), []);
+});
