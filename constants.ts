@@ -11,7 +11,14 @@ export const KEYWORDS = {
     FALSUM: 'falsum',
     NIHIL: 'nihil',
     SCRIBE: 'scribe',
-    CREA: 'crea'
+    CREA: 'crea',
+    EX: 'ex',             // pro (x ex lista) — «из»
+    FRANGE: 'frange',     // break — «сломай»
+    PERGE: 'perge',       // continue — «продолжай»
+    CONARE: 'conare',     // try — «попытайся»
+    CAPE: 'cape',         // catch — «лови»
+    DENIQUE: 'denique',   // finally — «наконец»
+    IACE: 'iace'          // throw — «брось»
 } as const;
 
 export const KEYWORD_SET = new Set(Object.values(KEYWORDS));

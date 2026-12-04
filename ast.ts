@@ -18,7 +18,12 @@ export enum NodeType {
     IDENTIFIER = 'Identifier',
     LITERAL = 'Literal',
     CREATE_EXPRESSION = 'CreateExpression',
-    MEMBER_EXPR = 'MemberExpression'
+    MEMBER_EXPR = 'MemberExpression',
+    BREAK_STATEMENT = 'BreakStatement',
+    CONTINUE_STATEMENT = 'ContinueStatement',
+    FOR_OF_STATEMENT = 'ForOfStatement',
+    TRY_STATEMENT = 'TryStatement',
+    THROW_STATEMENT = 'ThrowStatement'
 }
 
 /** Общие поля всех узлов. loc отсутствует только у узлов, синтезированных проходами без исходной позиции. */
@@ -30,9 +35,22 @@ export interface ProgramNode extends NodeBase { type: NodeType.PROGRAM; body: AS
 /** kind — 'varia' | 'constans'. Без initializer — только после хоистинга (`let name;`). */
 export interface DeclarationNode extends NodeBase { type: NodeType.DECLARATION; kind: string; name: string; initializer?: ASTNode; }
 export interface FunctionDeclNode extends NodeBase { type: NodeType.FUNCTION_DECL; name: string; params: string[]; body: BlockNode; }
-export interface IfStatementNode extends NodeBase { type: NodeType.IF_STATEMENT; condition: ASTNode; thenBranch: BlockNode; elseBranch: BlockNode | null; }
+/** elseBranch — IfStatement для цепочки `alias si (...)`. */
+export interface IfStatementNode extends NodeBase { type: NodeType.IF_STATEMENT; condition: ASTNode; thenBranch: BlockNode; elseBranch: BlockNode | IfStatementNode | null; }
 export interface WhileStatementNode extends NodeBase { type: NodeType.WHILE_STATEMENT; condition: ASTNode; body: BlockNode; }
 export interface ForStatementNode extends NodeBase { type: NodeType.FOR_STATEMENT; init: ASTNode | null; condition: ASTNode | null; increment: ASTNode | null; body: BlockNode; }
+export interface BreakStatementNode extends NodeBase { type: NodeType.BREAK_STATEMENT; }
+export interface ContinueStatementNode extends NodeBase { type: NodeType.CONTINUE_STATEMENT; }
+/** pro (x ex lista) { ... } → for (let x of lista) */
+export interface ForOfStatementNode extends NodeBase { type: NodeType.FOR_OF_STATEMENT; variable: string; iterable: ASTNode; body: BlockNode; }
+/** conare { } cape (e) { } denique { } — нужен хотя бы один из cape / denique; param у cape необязателен. */
+export interface TryStatementNode extends NodeBase {
+    type: NodeType.TRY_STATEMENT;
+    block: BlockNode;
+    handler: { param: string | null; body: BlockNode } | null;
+    finalizer: BlockNode | null;
+}
+export interface ThrowStatementNode extends NodeBase { type: NodeType.THROW_STATEMENT; argument: ASTNode; }
 export interface ReturnStatementNode extends NodeBase { type: NodeType.RETURN_STATEMENT; argument: ASTNode; }
 export interface ExpressionStatementNode extends NodeBase { type: NodeType.EXPRESSION_STATEMENT; expression: ASTNode; }
 export interface BlockNode extends NodeBase { type: NodeType.BLOCK; body: ASTNode[]; }
@@ -63,4 +81,5 @@ export type ASTNode =
     | ProgramNode | DeclarationNode | FunctionDeclNode | IfStatementNode | WhileStatementNode
     | ForStatementNode | ReturnStatementNode | ExpressionStatementNode | BlockNode | BinaryExprNode
     | UnaryExprNode | AssignmentExprNode | CallExprNode | IdentifierNode | LiteralNode
-    | CreateExpressionNode | MemberExpressionNode;
+    | CreateExpressionNode | MemberExpressionNode
+    | BreakStatementNode | ContinueStatementNode | ForOfStatementNode | TryStatementNode | ThrowStatementNode;

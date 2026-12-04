@@ -1,0 +1,46 @@
+// alias si, frange/perge, pro (x ex lista), conare/cape/denique/iace
+functio genus(n) {
+  si (n < 0) { reddo "negativum" }
+  alias si (n == 0) { reddo "nihil" }
+  alias si (n < 10) { reddo "parvum" }
+  alias { reddo "magnum" }
+}
+scribe(genus(-1), genus(0), genus(5), genus(50))
+
+varia summa = 0
+pro (varia i = 0; i < 10; i = i + 1) {
+  si (i % 2 == 0) { perge }
+  si (i > 7) { frange }
+  summa = summa + i
+}
+scribe("summa", summa)
+
+pro (nomen ex crea Series("Marcus", "Iulia")) {
+  scribe("salve", nomen)
+}
+pro (littera ex "abc") {
+  si (littera == "b") { perge }
+  scribe(littera)
+}
+
+functio divide(a, b) {
+  si (b == 0) { iace crea Res(nuntius : "divisio per nihil") }
+  reddo a / b
+}
+conare {
+  scribe(divide(6, 3))
+  scribe(divide(1, 0))
+  scribe("non hic")
+} cape (e) {
+  scribe("captum:", e.nuntius)
+} denique {
+  scribe("denique")
+}
+conare { iace "x" } cape { scribe("sine nomine") }
+
+varia k = 0
+dum (verum) {
+  k = k + 1
+  si (k == 3) { frange }
+}
+scribe("k", k)

@@ -4,7 +4,7 @@ import { CompileError, type SourceLoc } from './diagnostics.js';
 import {
     NodeType, type ASTNode, type ProgramNode, type BlockNode, type DeclarationNode,
     type FunctionDeclNode, type IfStatementNode, type WhileStatementNode, type ForStatementNode,
-    type ReturnStatementNode, type CreateExpressionNode, type Property, type LiteralValue
+    type ReturnStatementNode, type CreateExpressionNode, type ForOfStatementNode, type TryStatementNode, type Property, type LiteralValue
 } from './ast.js';
 import * as C from './constants.js';
 
@@ -107,6 +107,26 @@ export class Parser {
                     return this.parseForStatement();
                 case C.KEYWORDS.REDDO:
                     return this.parseReturnStatement();
+                case C.KEYWORDS.FRANGE:
+                case C.KEYWORDS.PERGE: {
+                    const token = this.advance();
+                    this.optionalSemicolon();
+                    const type = token.value === C.KEYWORDS.FRANGE ? NodeType.BREAK_STATEMENT : NodeType.CONTINUE_STATEMENT;
+                    return { type, loc: locOf(token) };
+                }
+                case C.KEYWORDS.CONARE:
+                    return this.parseTryStatement();
+                case C.KEYWORDS.IACE: {
+                    const loc = locOf(this.advance());
+                    const argument = this.parseExpression();
+                    this.optionalSemicolon();
+                    return { type: NodeType.THROW_STATEMENT, argument, loc };
+                }
+                case C.KEYWORDS.CAPE:
+                case C.KEYWORDS.DENIQUE:
+                    throw this.error(`'${this.currentToken.value}' без conare: ожидается conare { ... } ${this.currentToken.value} ...`);
+                case C.KEYWORDS.ALIAS:
+                    throw this.error("'alias' без si: ветка alias должна идти сразу после блока si (...) { ... }");
             }
         }
         if (this.checkPunct(C.OPEN_BRACE)) return this.parseBlock();
@@ -156,8 +176,11 @@ export class Parser {
         const loc = locOf(this.expect(TokenType.KEYWORD, C.KEYWORDS.SI));
         const condition = this.parseParenCondition();
         const thenBranch = this.parseBlock();
-        let elseBranch: BlockNode | null = null;
-        if (this.match(TokenType.KEYWORD, C.KEYWORDS.ALIAS)) elseBranch = this.parseBlock();
+        let elseBranch: BlockNode | IfStatementNode | null = null;
+        if (this.match(TokenType.KEYWORD, C.KEYWORDS.ALIAS)) {
+            // alias si (...) { } — цепочка условий
+            elseBranch = this.check(TokenType.KEYWORD, C.KEYWORDS.SI) ? this.parseIfStatement() : this.parseBlock();
+        }
         return { type: NodeType.IF_STATEMENT, condition, thenBranch, elseBranch, loc };
     }
 
@@ -168,10 +191,22 @@ export class Parser {
         return { type: NodeType.WHILE_STATEMENT, condition, body, loc };
     }
 
-    /** pro (init; condition; increment) { ... } — любая из трёх частей может быть пустой. */
-    private parseForStatement(): ForStatementNode {
+    /**
+     * pro (init; condition; increment) { ... } — любая из трёх частей может быть пустой.
+     * pro (x ex lista) { ... } — перебор элементов.
+     */
+    private parseForStatement(): ForStatementNode | ForOfStatementNode {
         const loc = locOf(this.expect(TokenType.KEYWORD, C.KEYWORDS.PRO));
         this.expect(TokenType.PUNCTUATION, C.OPEN_PAREN);
+
+        if (this.check(TokenType.IDENTIFIER) && this.peek().type === TokenType.KEYWORD && this.peek().value === C.KEYWORDS.EX) {
+            const variable = this.advance().value;
+            this.advance(); // ex
+            const iterable = this.parseExpression();
+            this.expect(TokenType.PUNCTUATION, C.CLOSE_PAREN);
+            const body = this.parseBlock();
+            return { type: NodeType.FOR_OF_STATEMENT, variable, iterable, body, loc };
+        }
 
         let init: ASTNode | null = null;
         if (this.check(TokenType.KEYWORD, C.KEYWORDS.VARIA) || this.check(TokenType.KEYWORD, C.KEYWORDS.CONSTANS)) {
@@ -188,6 +223,24 @@ export class Parser {
 
         const body = this.parseBlock();
         return { type: NodeType.FOR_STATEMENT, init, condition, increment, body, loc };
+    }
+
+    /** conare { } [cape [(e)] { }] [denique { }] */
+    private parseTryStatement(): TryStatementNode {
+        const loc = locOf(this.expect(TokenType.KEYWORD, C.KEYWORDS.CONARE));
+        const block = this.parseBlock();
+        let handler: TryStatementNode['handler'] = null;
+        if (this.match(TokenType.KEYWORD, C.KEYWORDS.CAPE)) {
+            let param: string | null = null;
+            if (this.match(TokenType.PUNCTUATION, C.OPEN_PAREN)) {
+                param = this.expect(TokenType.IDENTIFIER).value;
+                this.expect(TokenType.PUNCTUATION, C.CLOSE_PAREN);
+            }
+            handler = { param, body: this.parseBlock() };
+        }
+        const finalizer = this.match(TokenType.KEYWORD, C.KEYWORDS.DENIQUE) ? this.parseBlock() : null;
+        if (!handler && !finalizer) throw this.error('После conare { ... } нужен cape или denique');
+        return { type: NodeType.TRY_STATEMENT, block, handler, finalizer, loc };
     }
 
     private parseReturnStatement(): ReturnStatementNode {

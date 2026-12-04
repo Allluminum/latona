@@ -18,6 +18,9 @@ const cases: Array<[string, string, RegExp]> = [
     ['объявление без инициализатора', 'varia x\nscribe(x)', /должно иметь инициализатор.*строка 2, столбец 1/],
     ['лишняя скобка', 'scribe(1))', /Ожидалось выражение, а встретилось '\)'.*строка 1, столбец 10/],
     ['ожидалась скобка', 'si verum { }', /Ожидалось '\(', а встретилось ключевое слово 'verum'/],
+    ['conare без cape и denique', 'conare { scribe(1) }\nscribe(2)', /нужен cape или denique.*строка 2, столбец 1/],
+    ['cape без conare', 'cape (e) { }', /'cape' без conare/],
+    ['alias без si', 'alias { }', /'alias' без si/],
     ['for без ; после init', 'pro (varia i = 0 i < 3; i = i + 1) { }', /Ожидалось ';'/],
 ];
 

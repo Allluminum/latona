@@ -48,7 +48,9 @@ export class CodeGenerator {
                 return `function ${node.name}(${node.params.join(', ')}) ${this.block(node.body)}`;
             case NodeType.IF_STATEMENT: {
                 const head = `if (${this.expr(node.condition)}) ${this.block(node.thenBranch)}`;
-                return node.elseBranch ? `${head} else ${this.block(node.elseBranch)}` : head;
+                if (!node.elseBranch) return head;
+                // else if — продолжение той же строки, без отступа
+                return `${head} else ${node.elseBranch.type === NodeType.IF_STATEMENT ? this.statementBody(node.elseBranch) : this.block(node.elseBranch)}`;
             }
             case NodeType.WHILE_STATEMENT:
                 return `while (${this.expr(node.condition)}) ${this.block(node.body)}`;
@@ -60,8 +62,25 @@ export class CodeGenerator {
                 const increment = node.increment ? ' ' + this.expr(node.increment) : '';
                 return `for (${init};${condition};${increment}) ${this.block(node.body)}`;
             }
+            case NodeType.FOR_OF_STATEMENT:
+                return `for (let ${node.variable} of ${this.expr(node.iterable, PREC.ASSIGN)}) ${this.block(node.body)}`;
             case NodeType.RETURN_STATEMENT:
                 return `return ${this.expr(node.argument)};`;
+            case NodeType.BREAK_STATEMENT:
+                return 'break;';
+            case NodeType.CONTINUE_STATEMENT:
+                return 'continue;';
+            case NodeType.THROW_STATEMENT:
+                return `throw ${this.expr(node.argument)};`;
+            case NodeType.TRY_STATEMENT: {
+                let code = `try ${this.block(node.block)}`;
+                if (node.handler) {
+                    const param = node.handler.param ? ` (${node.handler.param})` : '';
+                    code += ` catch${param} ${this.block(node.handler.body)}`;
+                }
+                if (node.finalizer) code += ` finally ${this.block(node.finalizer)}`;
+                return code;
+            }
             case NodeType.EXPRESSION_STATEMENT: {
                 const code = this.expr(node.expression);
                 // `{` в начале инструкции JS читает как блок, а не как объект

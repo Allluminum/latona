@@ -1,7 +1,7 @@
 // visit.ts — единственное место, которое знает, какие у узла дети.
 // Все проходы (свёртка констант, поиск, анализ) строятся поверх children/mapChildren,
 // поэтому новый тип узла нужно описать только здесь.
-import { NodeType, type ASTNode, type BlockNode } from '../ast.js';
+import { NodeType, type ASTNode, type BlockNode, type IfStatementNode } from '../ast.js';
 
 /** Непосредственные дочерние узлы в порядке исходника. */
 export function children(node: ASTNode): ASTNode[] {
@@ -34,8 +34,16 @@ export function children(node: ASTNode): ASTNode[] {
             return [node.object, node.property];
         case NodeType.CREATE_EXPRESSION:
             return node.className === 'Series' ? node.elements : node.properties.flatMap(p => [p.key, p.value]);
+        case NodeType.FOR_OF_STATEMENT:
+            return [node.iterable, node.body];
+        case NodeType.TRY_STATEMENT:
+            return [node.block, node.handler?.body, node.finalizer].filter((n): n is BlockNode => n != null);
+        case NodeType.THROW_STATEMENT:
+            return [node.argument];
         case NodeType.IDENTIFIER:
         case NodeType.LITERAL:
+        case NodeType.BREAK_STATEMENT:
+        case NodeType.CONTINUE_STATEMENT:
             return [];
     }
 }
@@ -53,7 +61,7 @@ export function mapChildren<T extends ASTNode>(node: T, f: (child: ASTNode) => A
         case NodeType.FUNCTION_DECL:
             return { ...n, body: block(n.body) } as T;
         case NodeType.IF_STATEMENT:
-            return { ...n, condition: f(n.condition), thenBranch: block(n.thenBranch), elseBranch: n.elseBranch && block(n.elseBranch) } as T;
+            return { ...n, condition: f(n.condition), thenBranch: block(n.thenBranch), elseBranch: n.elseBranch && expectBlockOrIf(f(n.elseBranch)) } as T;
         case NodeType.WHILE_STATEMENT:
             return { ...n, condition: f(n.condition), body: block(n.body) } as T;
         case NodeType.FOR_STATEMENT:
@@ -81,8 +89,21 @@ export function mapChildren<T extends ASTNode>(node: T, f: (child: ASTNode) => A
             return (n.className === 'Series'
                 ? { ...n, elements: n.elements.map(f) }
                 : { ...n, properties: n.properties.map(p => ({ key: f(p.key), value: f(p.value) })) }) as T;
+        case NodeType.FOR_OF_STATEMENT:
+            return { ...n, iterable: f(n.iterable), body: block(n.body) } as T;
+        case NodeType.TRY_STATEMENT:
+            return {
+                ...n,
+                block: block(n.block),
+                handler: n.handler && { param: n.handler.param, body: block(n.handler.body) },
+                finalizer: n.finalizer && block(n.finalizer)
+            } as T;
+        case NodeType.THROW_STATEMENT:
+            return { ...n, argument: f(n.argument) } as T;
         case NodeType.IDENTIFIER:
         case NodeType.LITERAL:
+        case NodeType.BREAK_STATEMENT:
+        case NodeType.CONTINUE_STATEMENT:
             return node;
     }
 }
@@ -95,6 +116,11 @@ export function transformUp(node: ASTNode, f: (node: ASTNode) => ASTNode): ASTNo
 /** Есть ли в поддереве узел, удовлетворяющий предикату. */
 export function some(node: ASTNode, predicate: (node: ASTNode) => boolean): boolean {
     return predicate(node) || children(node).some(child => some(child, predicate));
+}
+
+function expectBlockOrIf(node: ASTNode): BlockNode | IfStatementNode {
+    if (node.type === NodeType.IF_STATEMENT) return node;
+    return expectBlock(node);
 }
 
 function expectBlock(node: ASTNode): BlockNode {

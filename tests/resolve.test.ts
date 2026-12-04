@@ -94,3 +94,14 @@ test('с хоистингом varia можно использовать до о�
 test('с хоистингом constans с динамическим инициализатором остаётся на месте', () => {
     assert.deepEqual(diagnostics('scribe(b)\nvaria a = 1\nconstans b = a + 1', true), ["1:8 'b' используется до объявления"]);
 });
+
+test('frange/perge вне цикла', () => {
+    assert.deepEqual(diagnostics('frange'), ['1:1 frange можно использовать только внутри цикла (dum, pro)']);
+    // граница функции сбрасывает контекст цикла
+    assert.deepEqual(diagnostics('dum (verum) {\n  functio f() { perge }\n  frange\n}'), ['2:17 perge можно использовать только внутри цикла (dum, pro)']);
+});
+
+test('переменная pro-ex и параметр cape видны только внутри', () => {
+    assert.deepEqual(diagnostics('pro (x ex crea Series(1)) { scribe(x) }\nscribe(x)'), ["2:8 Неизвестное имя 'x'"]);
+    assert.deepEqual(diagnostics('conare { iace 1 } cape (e) { scribe(e) }\nscribe(e)'), ["2:8 Неизвестное имя 'e'"]);
+});

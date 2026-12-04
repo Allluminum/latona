@@ -5,7 +5,7 @@
 //   - использование до объявления в той же функции (TDZ у let/const);
 //   - присваивание константе;
 //   - повторное объявление в одной области, повторяющиеся параметры;
-//   - reddo вне функции;
+//   - reddo вне функции, frange/perge вне цикла;
 //   - имена, которые нельзя использовать в сгенерированном JS (class, new, ...).
 //
 // Проход только читает AST и возвращает список диагностик; запускается после хоистинга,
@@ -73,6 +73,8 @@ export function resolve(program: ASTNode): Diagnostic[] {
 
 class Resolver {
     readonly diagnostics: Diagnostic[] = [];
+    /** Глубина циклов в текущей функции (frange/perge не пересекают границу функции). */
+    private loopDepth = 0;
 
     private report(message: string, loc: SourceLoc | undefined): void {
         this.diagnostics.push({ message, loc });
@@ -93,7 +95,9 @@ class Resolver {
         for (const stmt of body) this.statement(stmt, scope);
     }
 
-    private declare(scope: Scope, name: string, kind: BindingKind, loc: SourceLoc | undefined): void {
+    /** initialized по умолчанию: функции и параметры имеют значение сразу, varia/constans — после объявления. */
+    private declare(scope: Scope, name: string, kind: BindingKind, loc: SourceLoc | undefined,
+                    initialized = kind === 'functio' || kind === 'param'): void {
         if (JS_RESERVED.has(name)) {
             this.report(`Имя '${name}' зарезервировано в JavaScript, выбери другое`, loc);
         }
@@ -101,11 +105,28 @@ class Resolver {
             this.report(`'${name}' уже объявлено в этой области`, loc);
             return;
         }
-        scope.set(name, { kind, initialized: kind === 'functio' || kind === 'param', functionDepth: scope.functionDepth });
+        scope.set(name, { kind, initialized, functionDepth: scope.functionDepth });
     }
 
     private block(node: BlockNode, scope: Scope): void {
         this.statements(node.body, new Scope(scope, scope.functionDepth));
+    }
+
+    private loopBody(node: BlockNode, scope: Scope): void {
+        this.loopDepth++;
+        this.block(node, scope);
+        this.loopDepth--;
+    }
+
+    /** Тело функции: новая область, свой счётчик циклов. */
+    private functionBody(params: string[], body: BlockNode, scope: Scope, loc: SourceLoc | undefined): void {
+        const fnScope = new Scope(scope, scope.functionDepth + 1);
+        for (const param of params) this.declare(fnScope, param, 'param', loc);
+        const outerLoops = this.loopDepth;
+        this.loopDepth = 0;
+        // параметры и тело — одна область: `functio f(a) { varia a = 1 }` — повторное объявление
+        this.statements(body.body, fnScope);
+        this.loopDepth = outerLoops;
     }
 
     private statement(node: ASTNode, scope: Scope): void {
@@ -116,21 +137,44 @@ class Resolver {
                 if (binding) binding.initialized = true;
                 return;
             }
-            case NodeType.FUNCTION_DECL: {
-                const fnScope = new Scope(scope, scope.functionDepth + 1);
-                for (const param of node.params) this.declare(fnScope, param, 'param', node.loc);
-                // параметры и тело — одна область: `functio f(a) { varia a = 1 }` — повторное объявление
-                this.statements(node.body.body, fnScope);
+            case NodeType.FUNCTION_DECL:
+                this.functionBody(node.params, node.body, scope, node.loc);
                 return;
-            }
             case NodeType.IF_STATEMENT:
                 this.expression(node.condition, scope);
                 this.block(node.thenBranch, scope);
-                if (node.elseBranch) this.block(node.elseBranch, scope);
+                if (node.elseBranch?.type === NodeType.IF_STATEMENT) this.statement(node.elseBranch, scope);
+                else if (node.elseBranch) this.block(node.elseBranch, scope);
                 return;
             case NodeType.WHILE_STATEMENT:
                 this.expression(node.condition, scope);
-                this.block(node.body, scope);
+                this.loopBody(node.body, scope);
+                return;
+            case NodeType.FOR_OF_STATEMENT: {
+                this.expression(node.iterable, scope);
+                const forScope = new Scope(scope, scope.functionDepth);
+                this.declare(forScope, node.variable, 'varia', node.loc, true);
+                this.loopBody(node.body, forScope);
+                return;
+            }
+            case NodeType.BREAK_STATEMENT:
+            case NodeType.CONTINUE_STATEMENT:
+                if (this.loopDepth === 0) {
+                    const word = node.type === NodeType.BREAK_STATEMENT ? C.KEYWORDS.FRANGE : C.KEYWORDS.PERGE;
+                    this.report(`${word} можно использовать только внутри цикла (dum, pro)`, node.loc);
+                }
+                return;
+            case NodeType.THROW_STATEMENT:
+                this.expression(node.argument, scope);
+                return;
+            case NodeType.TRY_STATEMENT:
+                this.block(node.block, scope);
+                if (node.handler) {
+                    const catchScope = new Scope(scope, scope.functionDepth);
+                    if (node.handler.param) this.declare(catchScope, node.handler.param, 'param', node.loc);
+                    this.block(node.handler.body, catchScope);
+                }
+                if (node.finalizer) this.block(node.finalizer, scope);
                 return;
             case NodeType.FOR_STATEMENT: {
                 // переменная из заголовка видна только внутри цикла
@@ -138,7 +182,7 @@ class Resolver {
                 if (node.init) this.statements([node.init], forScope);
                 if (node.condition) this.expression(node.condition, forScope);
                 if (node.increment) this.expression(node.increment, forScope);
-                this.block(node.body, forScope);
+                this.loopBody(node.body, forScope);
                 return;
             }
             case NodeType.RETURN_STATEMENT:
