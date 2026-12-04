@@ -1,4 +1,4 @@
-import { NodeType, type ASTNode, type ProgramNode, type BlockNode, type DeclarationNode, type FunctionDeclNode } from '../parser.js';
+import { NodeType, type ASTNode, type ProgramNode, type BlockNode, type DeclarationNode, type FunctionDeclNode } from '../ast.js';
 
 /**
  * Применяет хоистинг (в стиле var) к AST, если включён.
@@ -37,6 +37,7 @@ function hoistStatementList(stmts: ASTNode[]): ASTNode[] {
                     type: NodeType.DECLARATION,
                     kind: decl.kind,
                     name: decl.name,
+                    loc: decl.loc,
                     // initializer отсутствует → codegen сделает "let name;"
                 } as DeclarationNode);
 
@@ -44,9 +45,11 @@ function hoistStatementList(stmts: ASTNode[]): ASTNode[] {
                     // на месте оригинала — присваивание инициализатора
                     rest.push({
                         type: NodeType.EXPRESSION_STATEMENT,
+                        loc: decl.loc,
                         expression: {
                             type: NodeType.ASSIGNMENT_EXPR,
-                            left: { type: NodeType.IDENTIFIER, name: decl.name },
+                            loc: decl.loc,
+                            left: { type: NodeType.IDENTIFIER, name: decl.name, loc: decl.loc },
                             right: decl.initializer
                         }
                     });

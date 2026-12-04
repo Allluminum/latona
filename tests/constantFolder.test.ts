@@ -1,7 +1,8 @@
 // Constant folding не должен менять наблюдаемое поведение программы.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Parser, NodeType } from '../parser.js';
+import { Parser } from '../parser.js';
+import { NodeType } from '../ast.js';
 import { CodeGenerator } from '../codegen.js';
 import { applyConstantFolding } from '../passes/constantFolder.js';
 import { runJs } from './run.js';

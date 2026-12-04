@@ -1,0 +1,9 @@
+// Скобки в выводе ставятся по приоритетам — результат должен совпадать с математикой
+scribe(1 + 2 * 3, (1 + 2) * 3, 10 - (4 - 3), 10 - 4 - 3)
+scribe(2 * (3 % 2), -(2 + 3), - -4, !(verum && falsum))
+scribe(1 < 2 == verum, (1 + 1).toString(), (5).toFixed(1))
+varia a = 1
+varia b = 2
+a = b = 7
+scribe(a, b, (crea Res(k : 1)).k, crea Series(1, 2).length)
+crea Res(z : 1).z

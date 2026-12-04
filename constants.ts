@@ -49,3 +49,10 @@ export const OPEN_BRACE = '{' as const;
 export const CLOSE_BRACE = '}' as const;
 export const COMMA = ',' as const;
 export const SEMICOLON = ';' as const;
+export const COLON = ':' as const;
+export const OPEN_BRACKET = '[' as const;
+export const CLOSE_BRACKET = ']' as const;
+
+/** Встроенные «классы» для crea. */
+export const CLASS_RES = 'Res' as const;       // лат. «вещь» → объект
+export const CLASS_SERIES = 'Series' as const; // лат. «ряд» → массив

@@ -1,0 +1,66 @@
+// ast.ts — узлы синтаксического дерева Latona.
+import type { SourceLoc } from './diagnostics.js';
+
+export enum NodeType {
+    PROGRAM = 'Program',
+    DECLARATION = 'Declaration',
+    FUNCTION_DECL = 'FunctionDeclaration',
+    IF_STATEMENT = 'IfStatement',
+    WHILE_STATEMENT = 'WhileStatement',
+    FOR_STATEMENT = 'ForStatement',
+    RETURN_STATEMENT = 'ReturnStatement',
+    EXPRESSION_STATEMENT = 'ExpressionStatement',
+    BLOCK = 'Block',
+    BINARY_EXPR = 'BinaryExpression',
+    UNARY_EXPR = 'UnaryExpression',
+    ASSIGNMENT_EXPR = 'AssignmentExpression',
+    CALL_EXPR = 'CallExpression',
+    IDENTIFIER = 'Identifier',
+    LITERAL = 'Literal',
+    CREATE_EXPRESSION = 'CreateExpression',
+    MEMBER_EXPR = 'MemberExpression'
+}
+
+/** Общие поля всех узлов. loc отсутствует только у узлов, синтезированных проходами без исходной позиции. */
+interface NodeBase {
+    loc?: SourceLoc;
+}
+
+export interface ProgramNode extends NodeBase { type: NodeType.PROGRAM; body: ASTNode[]; }
+/** kind — 'varia' | 'constans'. Без initializer — только после хоистинга (`let name;`). */
+export interface DeclarationNode extends NodeBase { type: NodeType.DECLARATION; kind: string; name: string; initializer?: ASTNode; }
+export interface FunctionDeclNode extends NodeBase { type: NodeType.FUNCTION_DECL; name: string; params: string[]; body: BlockNode; }
+export interface IfStatementNode extends NodeBase { type: NodeType.IF_STATEMENT; condition: ASTNode; thenBranch: BlockNode; elseBranch: BlockNode | null; }
+export interface WhileStatementNode extends NodeBase { type: NodeType.WHILE_STATEMENT; condition: ASTNode; body: BlockNode; }
+export interface ForStatementNode extends NodeBase { type: NodeType.FOR_STATEMENT; init: ASTNode | null; condition: ASTNode | null; increment: ASTNode | null; body: BlockNode; }
+export interface ReturnStatementNode extends NodeBase { type: NodeType.RETURN_STATEMENT; argument: ASTNode; }
+export interface ExpressionStatementNode extends NodeBase { type: NodeType.EXPRESSION_STATEMENT; expression: ASTNode; }
+export interface BlockNode extends NodeBase { type: NodeType.BLOCK; body: ASTNode[]; }
+export interface BinaryExprNode extends NodeBase { type: NodeType.BINARY_EXPR; operator: string; left: ASTNode; right: ASTNode; }
+export interface UnaryExprNode extends NodeBase { type: NodeType.UNARY_EXPR; operator: string; argument: ASTNode; }
+/** left — только Identifier или MemberExpression (проверяет парсер). */
+export interface AssignmentExprNode extends NodeBase { type: NodeType.ASSIGNMENT_EXPR; left: ASTNode; right: ASTNode; }
+/** callee — любое выражение: f(), o.meth(), o["meth"](), f()() */
+export interface CallExprNode extends NodeBase { type: NodeType.CALL_EXPR; callee: ASTNode; arguments: ASTNode[]; }
+export interface IdentifierNode extends NodeBase { type: NodeType.IDENTIFIER; name: string; }
+
+/** Значение литерала уже типизировано: number, string, boolean (verum/falsum) или null (nihil). */
+export type LiteralValue = number | string | boolean | null;
+export interface LiteralNode extends NodeBase { type: NodeType.LITERAL; value: LiteralValue; }
+
+/** Пара `key : value` в `crea Res(...)`. Ключ `name :` (голое имя) парсится как строковый литерал. */
+export interface Property { key: ASTNode; value: ASTNode; }
+
+/** `crea Res(k : v, ...)` → объект, `crea Series(a, b, ...)` → массив. */
+export type CreateExpressionNode =
+    | (NodeBase & { type: NodeType.CREATE_EXPRESSION; className: 'Res'; properties: Property[] })
+    | (NodeBase & { type: NodeType.CREATE_EXPRESSION; className: 'Series'; elements: ASTNode[] });
+
+/** computed = false: `o.prop` (property — Identifier); computed = true: `o[expr]`. */
+export interface MemberExpressionNode extends NodeBase { type: NodeType.MEMBER_EXPR; object: ASTNode; property: ASTNode; computed: boolean; }
+
+export type ASTNode =
+    | ProgramNode | DeclarationNode | FunctionDeclNode | IfStatementNode | WhileStatementNode
+    | ForStatementNode | ReturnStatementNode | ExpressionStatementNode | BlockNode | BinaryExprNode
+    | UnaryExprNode | AssignmentExprNode | CallExprNode | IdentifierNode | LiteralNode
+    | CreateExpressionNode | MemberExpressionNode;

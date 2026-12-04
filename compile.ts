@@ -1,5 +1,6 @@
 // compile.ts
 import { compileSource, type CompileOptions } from './compiler.js';
+import { CompileError, formatDiagnostic } from './diagnostics.js';
 import fs from 'fs/promises';
 import path from 'path';
 
@@ -50,7 +51,11 @@ function parseCliArgs(): CliResult {
     return result;
 }
 
-async function readJsonIfExists(filePath: string): Promise<any | null> {
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+async function readJsonIfExists(filePath: string): Promise<unknown> {
     try {
         const content = await fs.readFile(filePath, 'utf-8');
         return JSON.parse(content);
@@ -80,12 +85,10 @@ async function loadConfig(explicitConfigPath: string | undefined, inputPath: str
 
     if (configPath) {
         const cfg = await readJsonIfExists(configPath);
-        if (cfg) {
-            if (typeof cfg.hoisting === 'boolean') {
-                options.hoisting = cfg.hoisting;
-            } else if (cfg.features && typeof cfg.features.hoisting === 'boolean') {
-                options.hoisting = cfg.features.hoisting;
-            }
+        if (isRecord(cfg)) {
+            // поддерживаются { "hoisting": true } и { "features": { "hoisting": true } }
+            const hoisting = cfg.hoisting ?? (isRecord(cfg.features) ? cfg.features.hoisting : undefined);
+            if (typeof hoisting === 'boolean') options.hoisting = hoisting;
         } else {
             console.error(`❌ Не удалось прочитать конфиг: ${configPath}`);
             process.exit(1);
@@ -109,6 +112,7 @@ async function main() {
     const inputPath = cli.inputPath;
     const outputPath = cli.outputPath;
 
+    let latonaCode = '';
     try {
         if (!inputPath.endsWith('.lat')) {
             console.warn('⚠️  Предупреждение: входной файл обычно должен иметь расширение .lat');
@@ -119,7 +123,7 @@ async function main() {
         const hoistingEnabled = cli.hoisting || config.hoisting;
 
         console.log(`📄 Читаем ${inputPath}...`);
-        const latonaCode = await fs.readFile(inputPath, 'utf-8');
+        latonaCode = await fs.readFile(inputPath, 'utf-8');
 
         console.log('🔄 Парсинг и генерация JavaScript...');
         if (hoistingEnabled) {
@@ -127,6 +131,7 @@ async function main() {
         }
         const jsCode = compileSource(latonaCode, { hoisting: hoistingEnabled });
 
+        await fs.mkdir(path.dirname(outputPath), { recursive: true });
         await fs.writeFile(outputPath, jsCode, 'utf-8');
 
         console.log(`✅ Успешно скомпилировано!`);
@@ -141,9 +146,14 @@ async function main() {
             console.warn('⚠️  Рекомендация: сохраняй вывод в dist/ (см. AGENTS.md)');
         }
 
-    } catch (error: any) {
-        console.error('❌ Ошибка компиляции:');
-        console.error(error.message);
+    } catch (error) {
+        if (error instanceof CompileError) {
+            for (const d of error.diagnostics) console.error(formatDiagnostic(d, latonaCode, inputPath) + '\n');
+            console.error(`❌ Компиляция не удалась: ошибок — ${error.diagnostics.length}`);
+        } else {
+            console.error('❌ Ошибка компиляции:');
+            console.error(error instanceof Error ? error.message : String(error));
+        }
         process.exit(1);
     }
 }

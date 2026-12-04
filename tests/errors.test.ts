@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compileSource } from '../compiler.js';
+import { CompileError, formatDiagnostic } from '../diagnostics.js';
 
 const cases: Array<[string, string, RegExp]> = [
     ['незакрытая строка', 'scribe("abc', /Не закрытая строка.*строка 1, столбец 8/],
@@ -12,6 +13,12 @@ const cases: Array<[string, string, RegExp]> = [
     ['неизвестный символ', 'varia x = 1\nvaria y = @', /Неизвестный символ '@'.*строка 2, столбец 11/],
     ['присваивание литералу', '1 = 2', /Нельзя присвоить.*строка 1, столбец 3/],
     ['присваивание вызову', 'f() = 2', /Нельзя присвоить/],
+    ['неизвестный класс в crea', 'varia o = crea Foo(1)', /Неизвестный тип 'Foo'.*строка 1, столбец 16/],
+    ['незакрытый блок', 'si (verum) {\n  scribe(1)\n', /Блок не закрыт.*строка 1, столбец 12/],
+    ['объявление без инициализатора', 'varia x\nscribe(x)', /должно иметь инициализатор.*строка 2, столбец 1/],
+    ['лишняя скобка', 'scribe(1))', /Ожидалось выражение, а встретилось '\)'.*строка 1, столбец 10/],
+    ['ожидалась скобка', 'si verum { }', /Ожидалось '\(', а встретилось ключевое слово 'verum'/],
+    ['for без ; после init', 'pro (varia i = 0 i < 3; i = i + 1) { }', /Ожидалось ';'/],
 ];
 
 for (const [name, source, message] of cases) {
@@ -19,3 +26,21 @@ for (const [name, source, message] of cases) {
         assert.throws(() => compileSource(source, { hoisting: false, debugTokens: false }), message);
     });
 }
+
+test('ошибка — CompileError с позицией, полная форма показывает строку исходника', () => {
+    const source = 'varia x = 1\nscribe(x))';
+    try {
+        compileSource(source, { hoisting: false, debugTokens: false });
+        assert.fail('ожидалась ошибка');
+    } catch (e) {
+        assert.ok(e instanceof CompileError);
+        assert.equal(e.diagnostics.length, 1);
+        assert.equal(formatDiagnostic(e.diagnostics[0], source, 'main.lat'), [
+            "ошибка: Ожидалось выражение, а встретилось ')'",
+            ' --> main.lat:2:10',
+            '  |',
+            '2 | scribe(x))',
+            '  |          ^',
+        ].join('\n'));
+    }
+});
