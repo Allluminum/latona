@@ -2,31 +2,31 @@ let x;
 
 const y = "test";
 
-const fraction = .1;
+const fraction = 0.1;
 
 function saluto(nomen) {
-  if ((x > 41)) {
-    return (("Salve, " + nomen) + "!");
+  if (x > 41) {
+    return "Salve, " + nomen + "!";
   } else {
-    return "nihil";
+    return null;
   }
 }
-
-const result = saluto("Dmitry");
 
 const PI = 3.14159;
 
 x = 42;
 
-x = (((x + fraction) + fraction) + x);
+x = x + fraction + fraction + x;
+
+const result = saluto("Dmitry");
 
 console.log(result);
 
-while ((x > 0)) {
-x = (x - 1);
-console.log("first loop", x);
+while (x > 0) {
+  x = x - 1;
+  console.log("first loop", x);
 }
 
-for (let i = 0; (i < 10); i = (i + 1)) {
-console.log("second loop", i);
+for (let i = 0; i < 10; i = i + 1) {
+  console.log("second loop", i);
 }

@@ -12,10 +12,7 @@ Thumbs.db
 # Logs
 *.log
 
-# Note on dist/:
-# Per user request "все сохранения должны идти в dist", the outputs of the Latona compiler
-# (the .js files produced from .lat sources) are placed in dist/.
-# The project also uses dist/ as tsc outDir for the compiler's own JS.
-# For this repo we will track key generated files in dist/ (e.g. dist/init.js, dist/hoist-test.js)
-# so that "saves" are committed. In a production setup you might gitignore dist/ and only commit sources + .lat files.
+# Сборка самого компилятора (npm run build)
+build/
 
+# dist/ — результаты компиляции примеров .lat → .js, хранятся в репозитории (см. AGENTS.md)

@@ -90,3 +90,7 @@ test('все ошибки сообщаются сразу, по порядку',
 test('с хоистингом varia можно использовать до объявления', () => {
     assert.deepEqual(diagnostics('scribe(x)\nvaria x = 1', true), []);
 });
+
+test('с хоистингом constans с динамическим инициализатором остаётся на месте', () => {
+    assert.deepEqual(diagnostics('scribe(b)\nvaria a = 1\nconstans b = a + 1', true), ["1:8 'b' используется до объявления"]);
+});

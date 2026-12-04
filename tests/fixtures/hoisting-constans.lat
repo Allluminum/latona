@@ -1,0 +1,12 @@
+// @hoist
+// constans поднимается, только если инициализатор не зависит от ещё не выполненного кода
+scribe(early, crea Series(1, 2)[0], twice(2))
+constans early = "literal " + 1
+varia a = 1
+constans b = a + 1
+scribe(b)
+functio twice(n) {
+  scribe("in twice:", local)
+  constans local = crea Res(k : verum)
+  reddo n * 2
+}

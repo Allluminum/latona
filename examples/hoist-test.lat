@@ -1,22 +1,23 @@
-// Тест полноценного хоистинга в стиле var
-// Запускать:
-//   tsx compile.ts examples/hoist-test.lat /tmp/hoist-test.js
-//   node /tmp/hoist-test.js
+// @hoist
+// Хоистинг в стиле var (только с флагом --hoist):
+//   npx tsx compile.ts --hoist examples/hoist-test.lat dist/hoist-test.js
+//   node dist/hoist-test.js
 //
-// С --hoist должно работать даже при использовании до объявления (для varia — undefined до присваивания).
-// Без --hoist для varia будет TDZ.
+// varia можно читать до объявления (значение undefined), functio и constans со статическим
+// инициализатором поднимаются в начало блока целиком.
+// Без --hoist компилятор сообщит: 'x' используется до объявления.
 
 functio demo() {
-    scribe("1. перед declaraцией x:", x);
+    scribe("1. перед объявлением x:", x);
 
     varia x = 42;
 
-    scribe("2. после declaraции x:", x);
+    scribe("2. после объявления x:", x);
 
     x = 100;
     scribe("3. после переприсваивания:", x);
 
-    si (true) {
+    si (verum) {
         scribe("4. в if перед y:", y);
         constans y = "const-значение";
         scribe("5. в if после y:", y);

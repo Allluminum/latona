@@ -1,14 +1,13 @@
 {
   "name": "latona",
   "version": "1.0.0",
+  "description": "Учебный компилятор языка с латинскими ключевыми словами в JavaScript",
   "type": "module",
   "scripts": {
-    "build": "tsc",
-    "start": "node dist/test.js",
-    "dev": "tsx test.ts",
     "compile": "tsx compile.ts",
     "test": "node --import tsx --test tests/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

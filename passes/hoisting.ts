@@ -1,111 +1,78 @@
-import { NodeType, type ASTNode, type ProgramNode, type BlockNode, type DeclarationNode, type FunctionDeclNode } from '../ast.js';
+// hoisting.ts — хоистинг в стиле var (флаг --hoist). Работает в пределах каждого блока:
+//   - functio  → объявление целиком переносится в начало блока;
+//   - varia    → `let name;` в начале блока, присваивание остаётся на исходном месте
+//                (до присваивания значение undefined, как у var);
+//   - constans → переносится целиком, если инициализатор статический (литералы, операторы,
+//                crea, ссылки на функции и уже поднятые константы этого блока).
+//                Иначе константа остаётся на месте: перенос изменил бы результат
+//                (`varia a = 1; constans b = a + 1` дал бы NaN).
+// Объявление в заголовке `pro (varia i = ...)` не переносится.
+import { NodeType, type ASTNode, type ProgramNode, type DeclarationNode } from '../ast.js';
+import { mapChildren } from './visit.js';
+import * as C from '../constants.js';
 
-/**
- * Применяет хоистинг (в стиле var) к AST, если включён.
- * - varia → split: чистая `let name;` наверху блока + присваивание на историческом месте.
- * - constans → полная декларация с init наверх.
- * - functio → полная декларация функции наверх.
- * Рекурсивно обрабатывает все блоки (включая Program как список statement'ов).
- */
-export function applyHoisting(program: ProgramNode, hoistingEnabled: boolean, options: { funcsFirst?: boolean } = {}): ProgramNode {
-    if (!hoistingEnabled) {
-        return program;
+export function applyHoisting(program: ProgramNode, hoistingEnabled: boolean): ProgramNode {
+    return hoistingEnabled ? hoistNode(program) : program;
+}
+
+function hoistNode<T extends ASTNode>(node: T): T {
+    const processed = mapChildren(node, hoistNode);
+    if (processed.type === NodeType.PROGRAM || processed.type === NodeType.BLOCK) {
+        return { ...processed, body: hoistStatementList(processed.body) };
     }
-    let body = hoistStatementList(program.body);
-    if (options.funcsFirst) {
-        // Маленькая политика "в стиле хоистинга": функции первыми
-        const funcs = body.filter(s => s.type === NodeType.FUNCTION_DECL);
-        const others = body.filter(s => s.type !== NodeType.FUNCTION_DECL);
-        body = [...funcs, ...others];
-    }
-    return {
-        ...program,
-        body
-    };
+    return processed;
 }
 
 function hoistStatementList(stmts: ASTNode[]): ASTNode[] {
     const hoisted: ASTNode[] = [];
     const rest: ASTNode[] = [];
+    // имена, которые к началу блока уже будут иметь значение
+    const available = new Set(stmts.flatMap(s => s.type === NodeType.FUNCTION_DECL ? [s.name] : []));
 
     for (const stmt of stmts) {
-        if (stmt.type === NodeType.DECLARATION) {
-            const decl = stmt as DeclarationNode;
-            if (decl.kind === 'varia' || decl.kind === 'VARIA') {
-                // полноценный var-hoist: чистая декларация наверх
-                hoisted.push({
-                    type: NodeType.DECLARATION,
-                    kind: decl.kind,
-                    name: decl.name,
-                    loc: decl.loc,
-                    // initializer отсутствует → codegen сделает "let name;"
-                } as DeclarationNode);
-
-                if (decl.initializer) {
-                    // на месте оригинала — присваивание инициализатора
-                    rest.push({
-                        type: NodeType.EXPRESSION_STATEMENT,
-                        loc: decl.loc,
-                        expression: {
-                            type: NodeType.ASSIGNMENT_EXPR,
-                            loc: decl.loc,
-                            left: { type: NodeType.IDENTIFIER, name: decl.name, loc: decl.loc },
-                            right: decl.initializer
-                        }
-                    });
-                }
-            } else {
-                // constans — полная декларация наверх (с init)
-                hoisted.push(processNode(decl));
-            }
-        } else if (stmt.type === NodeType.FUNCTION_DECL) {
-            hoisted.push(processNode(stmt));
+        if (stmt.type === NodeType.FUNCTION_DECL) {
+            hoisted.push(stmt);
+        } else if (stmt.type === NodeType.DECLARATION && stmt.kind === C.KEYWORDS.VARIA) {
+            hoisted.push({ type: NodeType.DECLARATION, kind: stmt.kind, name: stmt.name, loc: stmt.loc });
+            if (stmt.initializer) rest.push(assignmentFor(stmt, stmt.initializer));
+        } else if (stmt.type === NodeType.DECLARATION && stmt.initializer && isStatic(stmt.initializer, available)) {
+            hoisted.push(stmt);
+            available.add(stmt.name);
         } else {
-            rest.push(processNode(stmt));
+            rest.push(stmt);
         }
     }
-
     return [...hoisted, ...rest];
 }
 
-function processNode(node: ASTNode): ASTNode {
+function assignmentFor(decl: DeclarationNode, value: ASTNode): ASTNode {
+    const loc = decl.loc;
+    return {
+        type: NodeType.EXPRESSION_STATEMENT,
+        loc,
+        expression: { type: NodeType.ASSIGNMENT_EXPR, loc, left: { type: NodeType.IDENTIFIER, name: decl.name, loc }, right: value },
+    };
+}
+
+/** Можно ли вычислить выражение в начале блока, не изменив результат. */
+function isStatic(node: ASTNode, available: ReadonlySet<string>): boolean {
     switch (node.type) {
-        case NodeType.BLOCK:
-            return {
-                ...node,
-                body: hoistStatementList(node.body)
-            };
-
-        case NodeType.FUNCTION_DECL: {
-            const fn = node as FunctionDeclNode;
-            return {
-                ...fn,
-                body: processNode(fn.body) as BlockNode
-            };
-        }
-
-        case NodeType.IF_STATEMENT:
-            return {
-                ...node,
-                thenBranch: processNode(node.thenBranch) as BlockNode,
-                elseBranch: node.elseBranch ? processNode(node.elseBranch) as BlockNode : null
-            };
-
-        case NodeType.WHILE_STATEMENT:
-            return {
-                ...node,
-                body: processNode(node.body) as BlockNode
-            };
-
-        case NodeType.FOR_STATEMENT:
-            return {
-                ...node,
-                // init (даже если Declaration) не трогаем — это часть for-header
-                body: processNode(node.body) as BlockNode
-            };
-
-        // для expression/return/литералов/вызовов и т.д. — без изменений
+        case NodeType.LITERAL:
+            return true;
+        case NodeType.IDENTIFIER:
+            return available.has(node.name);
+        case NodeType.BINARY_EXPR:
+            return isStatic(node.left, available) && isStatic(node.right, available);
+        case NodeType.UNARY_EXPR:
+            return isStatic(node.argument, available);
+        case NodeType.MEMBER_EXPR:
+            return isStatic(node.object, available) && (!node.computed || isStatic(node.property, available));
+        case NodeType.CREATE_EXPRESSION:
+            return node.className === 'Series'
+                ? node.elements.every(e => isStatic(e, available))
+                : node.properties.every(p => isStatic(p.key, available) && isStatic(p.value, available));
         default:
-            return node;
+            // вызовы и присваивания могут зависеть от ещё не выполненного кода
+            return false;
     }
 }

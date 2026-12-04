@@ -62,8 +62,11 @@ export class CodeGenerator {
             }
             case NodeType.RETURN_STATEMENT:
                 return `return ${this.expr(node.argument)};`;
-            case NodeType.EXPRESSION_STATEMENT:
-                return this.expr(node.expression) + ';';
+            case NodeType.EXPRESSION_STATEMENT: {
+                const code = this.expr(node.expression);
+                // `{` в начале инструкции JS читает как блок, а не как объект
+                return (code.startsWith('{') ? `(${code})` : code) + ';';
+            }
             case NodeType.BLOCK:
                 return this.block(node);
             default:
@@ -152,15 +155,14 @@ export class CodeGenerator {
         return [String(v), PREC.PRIMARY];
     }
 
-    /** Series → [a, b]; Res → ({ key: v, "a b": v, [expr]: v }). */
+    /** Series → [a, b]; Res → { key: v, "a b": v, [expr]: v }. */
     private create(node: CreateExpressionNode): string {
         if (node.className === 'Series') {
             return `[${node.elements.map(el => this.expr(el, PREC.ASSIGN)).join(', ')}]`;
         }
-        if (node.properties.length === 0) return '({})';
+        if (node.properties.length === 0) return '{}';
         const props = node.properties.map(({ key, value }) => `${this.propertyKey(key)}: ${this.expr(value, PREC.ASSIGN)}`);
-        // скобки — чтобы объект в начале инструкции не читался как блок
-        return `({ ${props.join(', ')} })`;
+        return `{ ${props.join(', ')} }`;
     }
 
     private propertyKey(key: ASTNode): string {

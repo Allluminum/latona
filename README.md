@@ -1,103 +1,105 @@
-# Latona — учебный компилятор
+# Latona
 
-**Latona** — это hand-written компилятор для небольшого императивного языка программирования с ключевыми словами на "латыни" (varia, constans, functio, si, dum, pro, reddo, scribe, crea и др.). Компилирует `.lat` → JavaScript.
-
-Проект создан как **демонстрация для портфолио**: показывает понимание архитектуры компиляторов, AST, трансформационных проходов, feature flags / configurable pipeline.
-
-## Архитектура
+Компилятор небольшого императивного языка с латинскими ключевыми словами в JavaScript.
+Написан вручную на TypeScript, без зависимостей в рантайме.
 
 ```
-.lat → Lexer → Parser (recursive descent + precedence) → AST
-       ↓ (опциональные passes/transforms, управляемые флагами)
-       CodeGenerator → .js
+functio saluto(nomen) {
+  si (nomen == nihil) { reddo "Salve, ignote!" }
+  reddo "Salve, " + nomen + "!"
+}
+
+constans homines = crea Series("Marcus", "Iulia")
+pro (varia i = 0; i < homines.length; i = i + 1) {
+  scribe(saluto(homines[i]))
+}
 ```
 
-Все сгенерированные файлы сохраняются в `dist/` (см. AGENTS.md).
+## Конвейер
 
-## Feature flags
+```
+исходник .lat
+  → Lexer            lexer.ts            токены с позициями; строки с escape-последовательностями
+  → Parser           parser.ts           рекурсивный спуск → AST (ast.ts), у каждого узла loc
+  → [хоистинг]       passes/hoisting.ts  только с --hoist
+  → resolve          passes/resolve.ts   области видимости и имена, собирает все ошибки сразу
+  → CodeGenerator    codegen.ts          JS со скобками по приоритетам операторов
+```
 
-Единственный флаг: `--hoist` (var-style hoisting для `varia`, полное для `constans`/`functio`).
+- `passes/visit.ts` — единственное место, которое знает структуру узлов (`children`, `mapChildren`,
+  `transformUp`, `some`); проходы строятся поверх него.
+- `passes/constantFolder.ts` — свёртка констант (`1 + 2 * 3 → 7`). Покрыта тестами, в CLI пока не подключена.
+- `compiler.ts` — программный API: `compileSource(source, { hoisting })`.
+- `compile.ts` — CLI.
 
-Включается через:
-- CLI: `tsx compile.ts --hoist examples/demo.lat dist/demo.js`
-- Конфиг: `latona.config.json` (или `--config`)
-- Приоритет: CLI флаг > config
+## Язык
 
-## Литералы и строки
+| Latona | JavaScript |
+|---|---|
+| `varia x = 1` / `constans y = 2` | `let` / `const` (инициализатор обязателен) |
+| `functio f(a, b) { reddo a + b }` | `function` / `return` |
+| `si (c) { } alias { }` | `if` / `else` |
+| `dum (c) { }` | `while` |
+| `pro (varia i = 0; i < n; i = i + 1) { }` | `for` |
+| `verum` / `falsum` / `nihil` | `true` / `false` / `null` |
+| `scribe(a, b)` | `console.log(a, b)` |
+| `crea Res(name : "x", "k" + 1 : v)` | `{ name: "x", ["k" + 1]: v }` |
+| `crea Series(1, 2, 3)` | `[1, 2, 3]` |
+| `o.prop`, `o["key"]`, `o.meth()`, `a[0]` | то же |
 
-- Числа: `42`, `3.14`, `.5`.
-- `verum` / `falsum` / `nihil` компилируются в `true` / `false` / `null`.
-- Строки в `"..."` или `'...'`, escape-последовательности `\n \t \r \0 \\ \" \' \uXXXX`. Строка не может переноситься на следующую строку.
-- Ошибки лексера и парсера останавливают компиляцию с позицией: `Не закрытая строка (строка 1, столбец 8)`.
+- Операторы: `+ - * / %`, `== != < > <= >=`, `&& || !`, `=`.
+- Строки в `"..."` или `'...'`, escape-последовательности `\n \t \r \0 \\ \" \' \uXXXX`; перенос строки внутри строки запрещён.
+- `;` необязательна. Комментарии `//` и `/* */`.
+- Встроенные объекты JS (`Math`, `JSON`, `Number`, …) доступны без объявления.
 
-## Core language: объекты и массивы
+## Ошибки
 
-### Объекты (Res)
+Компилятор останавливается на синтаксической ошибке и сообщает обо всех семантических сразу:
 
-`crea Res( "k" : v , ... )` — создание объектов через пары key : value. "Res" — лат. "вещь". Ключи и значения — любые выражения (включая nested объекты, функции). Доступ `.prop` / `["key"]`, вызов методов `.meth()` / `["meth"]()`.
+```
+ошибка: Нельзя присвоить значение 'limes': это константа
+ --> examples/demo.lat:3:1
+  |
+3 | limes = 10
+  | ^
+```
 
-### Массивы (Series)
+`resolve` проверяет:
+- неизвестные имена;
+- использование до объявления (TDZ);
+- присваивание константе, функции или необъявленному имени;
+- повторные объявления;
+- `reddo` вне функции;
+- имена, зарезервированные в JS.
 
-`crea Series( elem1, elem2, ... )` — создание массивов. "Series" — лат. "ряд, последовательность". Доступ по индексу `arr[0]`, методы `.length`, `.push(val)`, `.pop()`.
+## Хоистинг (`--hoist`)
 
-Демонстрирует MemberExpr, обобщение Call (callee=expr), composable expr nodes.
+Var-style хоистинг в пределах блока:
+- `functio` переносится в начало блока;
+- `varia` превращается в `let x;` в начале блока, а присваивание остаётся на месте;
+- `constans` переносится, только если её инициализатор статический: литералы, операторы, `crea`, ссылки на функции и уже поднятые константы. Иначе перенос изменил бы результат.
 
-## Быстрый старт
+Хоистинг включается флагом `--hoist` или в `latona.config.json` (`{ "hoisting": true }`). Конфиг ищется в текущей папке и рядом с входным файлом. По умолчанию хоистинг выключен.
+
+## Запуск
 
 ```bash
-# Сборка компилятора (TS → dist/)
-npm run build
-
-# Компиляция примера (все outputs в dist/)
-npx tsx compile.ts examples/init.lat dist/init.js
-node dist/init.js
-
-# С хоистингом
+npm install
+npx tsx compile.ts examples/init.lat dist/init.js && node dist/init.js
 npx tsx compile.ts --hoist examples/hoist-test.lat dist/hoist-test.js
-node dist/hoist-test.js
-
-# Через конфиг (latona.config.json)
-npx tsx compile.ts examples/hoist-test.lat dist/hoisted.js
-
-# Объекты (core, всегда): crea + . / [] + вызовы методов
-npx tsx compile.ts examples/objects-demo.lat dist/objects-demo.js
-node dist/objects-demo.js
-
-# Массивы (core, всегда): crea Series + .length / .push / .pop
-npx tsx compile.ts examples/series-demo.lat dist/series-demo.js
-node dist/series-demo.js
 ```
 
-См. `examples/` и сгенерированные в `dist/`.
+Скомпилированные примеры лежат в `dist/`. Сборка самого компилятора: `npm run build` (в `build/`).
 
 ## Тесты
 
 ```bash
-npm install
-npm test           # node:test, без дополнительных зависимостей
+npm test           # node:test
 npm run typecheck  # tsc --noEmit
 ```
 
-- `tests/fixtures/*.lat` + `*.out` — golden-тесты: файл компилируется, исполняется в `node:vm`, stdout сравнивается с `.out`. Директива `// @hoist` в первой строке включает хоистинг. Новый тест — это просто новая пара файлов.
-- `tests/errors.test.ts` — невалидный код должен давать ошибку с позицией.
-- `tests/constantFolder.test.ts` — свёртка констант не меняет поведение программы.
-
-Программный API: `compileSource(source, { hoisting })` из `compiler.ts`.
-
-## Для портфолио / что изучает проект
-
-- Рукописный lexer + recursive descent parser
-- AST дизайн и visitor/transform passes
-- Feature flags + config-driven compilation (реальная практика)
-- Разделение frontend / passes / backend
-- Latin-themed язык для уникальности + образовательные примеры (hoisting как var emulation, core objects с member/call как демонстрация expr nodes)
-
-## Правила разработки (AGENTS.md)
-
-- Всё на русском (планы, доки, комменты).
-- После каждого изменения — git commit (через skill `git-session-commits`).
-- Все сгенерированные .js — только в `dist/`.
-
-## Лицензия / статус
-
-Учебный проект. Идеально для демонстрации навыков компиляторостроения.
+- `tests/fixtures/*.lat` + `*.out` — golden-тесты: файл компилируется, исполняется в `node:vm`, и stdout сравнивается с `.out`. Директива `// @hoist` в первой строке включает хоистинг. Новый тест — это просто новая пара файлов.
+- `tests/errors.test.ts` — синтаксические ошибки и их позиции, формат диагностики.
+- `tests/resolve.test.ts` — семантические ошибки.
+- `tests/constantFolder.test.ts` — свёртка не меняет поведение программы.
+- `tests/examples.test.ts` — все `examples/*.lat` компилируются и выполняются.
