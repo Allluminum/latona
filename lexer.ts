@@ -5,6 +5,7 @@ export enum TokenType {
     KEYWORD = 'KEYWORD',
     NUMBER = 'NUMBER',
     STRING = 'STRING',
+    TEMPLATE = 'TEMPLATE', // строка с подстановками ${...}
     OPERATOR = 'OPERATOR',
     PUNCTUATION = 'PUNCTUATION',
     EOF = 'EOF',
@@ -17,14 +18,28 @@ export interface Token {
     line: number;
     col: number;
     message?: string;
+    /** Для TEMPLATE: чередование текста и исходников выражений из ${...}. */
+    parts?: TemplatePart[];
 }
+
+/** Исходник выражения из ${...} и позиция его первого символа. */
+export interface TemplateExpressionSource {
+    source: string;
+    line: number;
+    col: number;
+}
+
+export type TemplatePart = string | TemplateExpressionSource;
 
 export class Lexer {
     private pos = 0;
-    private line = 1;
-    private col = 1;
+    private line: number;
+    private col: number;
 
-    constructor( private readonly source: string ) {
+    /** start — позиция начала source в исходном файле (для выражений внутри ${...}). */
+    constructor( private readonly source: string, start: { line: number; col: number } = { line: 1, col: 1 } ) {
+        this.line = start.line;
+        this.col = start.col;
     }
 
     private get current(): string {
@@ -129,12 +144,28 @@ export class Lexer {
         const startLine = this.line;
         const startCol = this.col;
         let value = '';
+        const parts: TemplatePart[] = [];
         this.advance(); // открывающая кавычка
         while ( !this.isEOF && this.current !== C.NEWLINE ) {
             const ch = this.current;
             if ( ch === quote ) {
                 this.advance();
-                return { type: TokenType.STRING, value, line: startLine, col: startCol };
+                if ( parts.length === 0 ) return { type: TokenType.STRING, value, line: startLine, col: startCol };
+                parts.push( value );
+                return { type: TokenType.TEMPLATE, value: '', parts, line: startLine, col: startCol };
+            }
+            if ( ch === '$' && this.next === C.OPEN_BRACE ) {
+                const exprLine = this.line;
+                const exprCol = this.col;
+                this.advance();
+                this.advance();
+                const result = this.readInterpolation();
+                if ( typeof result !== 'string' ) {
+                    return { type: TokenType.ERROR, value, line: result.line, col: result.col, message: result.message };
+                }
+                parts.push( value, { source: result, line: exprLine, col: exprCol + 2 } );
+                value = '';
+                continue;
             }
             if ( ch === C.BACKSLASH ) {
                 const escLine = this.line;
@@ -157,6 +188,61 @@ export class Lexer {
         }
         // строка не может переноситься: перевод строки или конец файла до закрывающей кавычки
         return { type: TokenType.ERROR, value, line: startLine, col: startCol, message: 'Не закрытая строка' };
+    }
+
+    /**
+     * Читает исходник выражения внутри ${...} до парной '}' (сама '}' съедается).
+     * Учитывает вложенные скобки и строки, в том числе с той же кавычкой и своими подстановками
+     * (как шаблонные строки JS): "${ x > 1 ? "a" : "b" }", "${ "внутри ${y}" }".
+     */
+    private readInterpolation(): string | { message: string; line: number; col: number } {
+        const startLine = this.line;
+        const startCol = this.col - 2;
+        const unclosed = { message: "Не закрыта подстановка '${': нет '}' до конца строки", line: startLine, col: startCol };
+        let depth = 0;
+        let source = '';
+        while ( !this.isEOF && this.current !== C.NEWLINE ) {
+            const ch = this.current;
+            if ( ch === C.DOUBLE_QUOTE || ch === C.SINGLE_QUOTE ) {
+                const nested = this.copyNestedString();
+                if ( nested === null ) return unclosed;
+                source += nested;
+                continue;
+            }
+            if ( ch === C.OPEN_BRACE ) depth++;
+            if ( ch === C.CLOSE_BRACE ) {
+                if ( depth === 0 ) {
+                    this.advance();
+                    return source;
+                }
+                depth--;
+            }
+            source += this.advance();
+        }
+        return unclosed;
+    }
+
+    /** Копирует строку внутри подстановки как есть (её разберёт лексер подстановки). null — строка не закрыта. */
+    private copyNestedString(): string | null {
+        const quote = this.current;
+        let out = this.advance();
+        while ( !this.isEOF && this.current !== C.NEWLINE ) {
+            const ch = this.current;
+            if ( ch === C.BACKSLASH ) {
+                out += this.advance();
+                if ( !this.isEOF && this.current !== C.NEWLINE ) out += this.advance();
+            } else if ( ch === quote ) {
+                return out + this.advance();
+            } else if ( ch === '$' && this.next === C.OPEN_BRACE ) {
+                out += this.advance() + this.advance();
+                const inner = this.readInterpolation();
+                if ( typeof inner !== 'string' ) return null;
+                out += inner + C.CLOSE_BRACE;
+            } else {
+                out += this.advance();
+            }
+        }
+        return null;
     }
 
     /** Читает escape-последовательность после обратного слэша: \n \t \r \0 \\ \" \' \uXXXX. */

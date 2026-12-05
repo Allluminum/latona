@@ -7,3 +7,5 @@ scribe(s + 1)
 constans e = ""
 scribe("[" + e + "]")
 scribe(0.5 + .25, -3)
+// сравнение строгое: без неявных приведений
+scribe(1 == "1", 0 == falsum, "" == 0, nihil != falsum, 2 == 2)

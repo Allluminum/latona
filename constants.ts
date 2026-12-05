@@ -51,7 +51,8 @@ export const SIMPLE_ESCAPES: Readonly<Record<string, string>> = {
     '0': '\0',
     '\\': '\\',
     '"': '"',
-    "'": "'"
+    "'": "'",
+    $: '$' // \${ — буквальный «${», а не подстановка
 };
 
 export const ASSIGN = '=' as const;

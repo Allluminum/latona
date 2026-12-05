@@ -60,6 +60,8 @@ function isStatic(node: ASTNode, available: ReadonlySet<string>): boolean {
         case NodeType.LITERAL:
         case NodeType.FUNCTION_EXPR: // создание функции ничего не вычисляет — тело выполнится при вызове
             return true;
+        case NodeType.TEMPLATE_LITERAL:
+            return node.expressions.every(e => isStatic(e, available));
         case NodeType.CONDITIONAL_EXPR:
             return isStatic(node.test, available) && isStatic(node.consequent, available) && isStatic(node.alternate, available);
         case NodeType.IDENTIFIER:

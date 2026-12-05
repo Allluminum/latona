@@ -20,6 +20,14 @@ function foldNode(node: ASTNode): ASTNode {
         const folded = tryFoldUnary(node.operator, node.argument.value);
         if (folded) return { type: NodeType.LITERAL, value: folded.value, loc: node.loc };
     }
+    if (node.type === NodeType.TEMPLATE_LITERAL && node.expressions.every(e => e.type === NodeType.LITERAL)) {
+        // `${v}` приводит значение к строке так же, как String(v)
+        const value = node.quasis.reduce((acc, q, i) => {
+            const e = node.expressions[i - 1];
+            return acc + (e?.type === NodeType.LITERAL ? String(e.value) : '') + q;
+        });
+        return { type: NodeType.LITERAL, value, loc: node.loc };
+    }
     if (node.type === NodeType.CONDITIONAL_EXPR && node.test.type === NodeType.LITERAL) {
         return node.test.value ? node.consequent : node.alternate;
     }
@@ -47,9 +55,9 @@ function tryFoldBinary(op: string, l: LiteralValue, r: LiteralValue): Folded {
         return { value: String(l) + String(r) };
     }
     switch (op) {
-        // codegen выдаёт нестрогие == / !=, поэтому и сворачиваем нестрого
-        case '==': return { value: l == r };
-        case '!=': return { value: l != r };
+        // == / != в Latona строгие (codegen выдаёт === / !==)
+        case '==': return { value: l === r };
+        case '!=': return { value: l !== r };
         // как в JS: && и || возвращают один из операндов
         case '&&': return { value: l ? r : l };
         case '||': return { value: l ? l : r };

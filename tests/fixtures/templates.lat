@@ -1,0 +1,13 @@
+// Подстановки ${...} в строках
+constans nomen = "Marcus"
+constans anni = 30
+scribe("Salve, ${nomen}!")
+scribe('${nomen} habet ${anni + 1} annos')
+scribe("${anni > 18 ? "adultus" : "puer"}")
+scribe("vacuum: [${""}], nihil: ${nihil}, verum: ${verum}")
+scribe("crea: ${crea Res(k : "}").k} et ${crea Series(1, 2).length}")
+scribe("nidus: ${'intus ${nomen}'}")
+scribe("litteraliter: \${nomen}, `backtick`, \\ slash")
+scribe("${nomen}${anni}")
+scribe("lambda: ${crea Series(1, 2, 3).map(x => x * 10).join("-")}")
+scribe("eadem: ${"intus ${"profundus"}"}")

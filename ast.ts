@@ -25,7 +25,8 @@ export enum NodeType {
     TRY_STATEMENT = 'TryStatement',
     THROW_STATEMENT = 'ThrowStatement',
     CONDITIONAL_EXPR = 'ConditionalExpression',
-    FUNCTION_EXPR = 'FunctionExpression'
+    FUNCTION_EXPR = 'FunctionExpression',
+    TEMPLATE_LITERAL = 'TemplateLiteral'
 }
 
 /** Общие поля всех узлов. loc отсутствует только у узлов, синтезированных проходами без исходной позиции. */
@@ -76,6 +77,9 @@ export interface IdentifierNode extends NodeBase { type: NodeType.IDENTIFIER; na
 export type LiteralValue = number | string | boolean | null;
 export interface LiteralNode extends NodeBase { type: NodeType.LITERAL; value: LiteralValue; }
 
+/** "a ${x} b ${y} c" → quasis ["a ", " b ", " c"], expressions [x, y]; quasis всегда на один длиннее. */
+export interface TemplateLiteralNode extends NodeBase { type: NodeType.TEMPLATE_LITERAL; quasis: string[]; expressions: ASTNode[]; }
+
 /** Пара `key : value` в `crea Res(...)`. Ключ `name :` (голое имя) парсится как строковый литерал. */
 export interface Property { key: ASTNode; value: ASTNode; }
 
@@ -93,4 +97,4 @@ export type ASTNode =
     | UnaryExprNode | AssignmentExprNode | CallExprNode | IdentifierNode | LiteralNode
     | CreateExpressionNode | MemberExpressionNode
     | BreakStatementNode | ContinueStatementNode | ForOfStatementNode | TryStatementNode | ThrowStatementNode
-    | ConditionalExprNode | FunctionExprNode;
+    | ConditionalExprNode | FunctionExprNode | TemplateLiteralNode;

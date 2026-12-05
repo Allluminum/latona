@@ -21,7 +21,20 @@ const BINARY_PREC: Readonly<Record<string, number>> = {
     '*': 12, '/': 12, '%': 12,
 };
 
+/** Сравнение в Latona всегда строгое: == → ===, != → !== (без неявных приведений JS). */
+const JS_OPERATOR: Readonly<Record<string, string>> = { '==': '===', '!=': '!==' };
+
 const IDENTIFIER_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+
+/** Текст внутри `...`: экранируем то, что JS прочитал бы иначе (\, `, ${, переводы строк). */
+function escapeTemplate(text: string): string {
+    return text
+        .replace(/\\/g, '\\\\')
+        .replace(/`/g, '\\`')
+        .replace(/\$\{/g, '\\${')
+        .replace(/\r/g, '\\r')
+        .replace(/\n/g, '\\n');
+}
 
 export class CodeGenerator {
     private depth = 0;
@@ -131,7 +144,8 @@ export class CodeGenerator {
                 const prec = BINARY_PREC[node.operator];
                 if (prec === undefined) throw new Error(`Внутренняя ошибка: неизвестный оператор '${node.operator}'`);
                 // левоассоциативность: справа скобки нужны уже при равном приоритете (a - (b - c))
-                return [`${this.expr(node.left, prec)} ${node.operator} ${this.expr(node.right, prec + 1)}`, prec];
+                const op = JS_OPERATOR[node.operator] ?? node.operator;
+                return [`${this.expr(node.left, prec)} ${op} ${this.expr(node.right, prec + 1)}`, prec];
             }
 
             case NodeType.UNARY_EXPR: {
@@ -178,6 +192,11 @@ export class CodeGenerator {
 
             case NodeType.CREATE_EXPRESSION:
                 return [this.create(node), PREC.PRIMARY];
+
+            case NodeType.TEMPLATE_LITERAL: {
+                const code = node.quasis.map((q, i) => escapeTemplate(q) + (i < node.expressions.length ? `\${${this.expr(node.expressions[i])}}` : ''));
+                return [`\`${code.join('')}\``, PREC.PRIMARY];
+            }
 
             default:
                 throw new Error(`Внутренняя ошибка: ${node.type} не является выражением`);

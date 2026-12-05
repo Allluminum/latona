@@ -1,10 +1,11 @@
 // parser.ts — рекурсивный спуск: токены → AST (см. ast.ts).
-import { Lexer, TokenType, type Token } from './lexer.js';
+import { Lexer, TokenType, type Token, type TemplateExpressionSource } from './lexer.js';
 import { CompileError, type SourceLoc } from './diagnostics.js';
 import {
     NodeType, type ASTNode, type ProgramNode, type BlockNode, type DeclarationNode,
     type FunctionDeclNode, type IfStatementNode, type WhileStatementNode, type ForStatementNode,
-    type ReturnStatementNode, type CreateExpressionNode, type ForOfStatementNode, type TryStatementNode, type FunctionExprNode, type Property, type LiteralValue
+    type ReturnStatementNode, type CreateExpressionNode, type ForOfStatementNode, type TryStatementNode, type FunctionExprNode,
+    type TemplateLiteralNode, type Property, type LiteralValue
 } from './ast.js';
 import * as C from './constants.js';
 
@@ -24,15 +25,21 @@ const BINARY_LEVELS: readonly (readonly string[])[] = [
 export interface ParserOptions {
     /** Печатать токены в консоль (отладочный лог). По умолчанию включено. */
     debugTokens?: boolean;
+    /** Позиция начала source в файле (для выражений внутри ${...}). */
+    start?: SourceLoc;
+    /** Разбирается подстановка ${...}: конец исходника — это '}', а не конец файла. */
+    interpolation?: boolean;
 }
 
 export class Parser {
     private tokens: Token[] = [];
     private pos = 0;
     private currentToken: Token;
+    private readonly interpolation: boolean;
 
     constructor(source: string, options: ParserOptions = {}) {
-        const lexer = new Lexer(source);
+        this.interpolation = options.interpolation ?? false;
+        const lexer = new Lexer(source, options.start);
         this.tokens = lexer.tokenize();
         if (options.debugTokens ?? true) console.log(this.tokens);
         const lexError = this.tokens.find(t => t.type === TokenType.ERROR);
@@ -69,9 +76,13 @@ export class Parser {
         const token = this.match(type, value);
         if (!token) {
             const what = value !== undefined ? `'${value}'` : describeType(type);
-            throw this.error(`Ожидалось ${what}, а встретилось ${describeToken(this.currentToken)}`);
+            throw this.error(`Ожидалось ${what}, а встретилось ${this.describe(this.currentToken)}`);
         }
         return token;
+    }
+
+    private describe(token: Token): string {
+        return this.interpolation && token.type === TokenType.EOF ? "конец подстановки '}'" : describeToken(token);
     }
 
     private error(message: string, token: Token = this.currentToken): CompileError {
@@ -84,6 +95,13 @@ export class Parser {
     }
 
     // ---------- инструкции ----------
+
+    /** Ровно одно выражение на весь исходник — для подстановок ${...}. */
+    public parseStandaloneExpression(): ASTNode {
+        const expr = this.parseExpression();
+        if (!this.check(TokenType.EOF)) throw this.error(`Лишнее в подстановке \${...}: ${describeToken(this.currentToken)}`);
+        return expr;
+    }
 
     public parse(): ProgramNode {
         const body: ASTNode[] = [];
@@ -358,6 +376,9 @@ export class Parser {
             case TokenType.STRING:
                 this.advance();
                 return { type: NodeType.LITERAL, value: token.value, loc };
+            case TokenType.TEMPLATE:
+                this.advance();
+                return this.parseTemplate(token);
             case TokenType.IDENTIFIER:
                 this.advance();
                 return { type: NodeType.IDENTIFIER, name: token.value, loc };
@@ -385,7 +406,18 @@ export class Parser {
                 }
                 break;
         }
-        throw this.error(`Ожидалось выражение, а встретилось ${describeToken(token)}`);
+        throw this.error(`Ожидалось выражение, а встретилось ${this.describe(token)}`);
+    }
+
+    /** Строка с подстановками: каждое ${...} разбирается отдельным парсером с позицией внутри файла. */
+    private parseTemplate(token: Token): TemplateLiteralNode {
+        const quasis: string[] = [];
+        const expressions: ASTNode[] = [];
+        for (const part of token.parts ?? []) {
+            if (typeof part === 'string') quasis.push(part);
+            else expressions.push(parseInterpolation(part));
+        }
+        return { type: NodeType.TEMPLATE_LITERAL, quasis, expressions, loc: locOf(token) };
     }
 
     /**
@@ -466,6 +498,12 @@ const LITERAL_KEYWORD_VALUES = new Map<string, LiteralValue>([
     [C.KEYWORDS.FALSUM, false],
     [C.KEYWORDS.NIHIL, null],
 ]);
+
+function parseInterpolation(part: TemplateExpressionSource): ASTNode {
+    const loc = { line: part.line, col: part.col };
+    if (part.source.trim() === '') throw CompileError.at('Пустая подстановка ${}', loc);
+    return new Parser(part.source, { debugTokens: false, start: loc, interpolation: true }).parseStandaloneExpression();
+}
 
 function locOf(token: Token): SourceLoc {
     return { line: token.line, col: token.col };
