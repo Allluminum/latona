@@ -26,7 +26,11 @@ export enum NodeType {
     THROW_STATEMENT = 'ThrowStatement',
     CONDITIONAL_EXPR = 'ConditionalExpression',
     FUNCTION_EXPR = 'FunctionExpression',
-    TEMPLATE_LITERAL = 'TemplateLiteral'
+    TEMPLATE_LITERAL = 'TemplateLiteral',
+    CLASS_DECL = 'ClassDeclaration',
+    NEW_EXPR = 'NewExpression',
+    THIS_EXPR = 'ThisExpression',
+    SUPER_EXPR = 'SuperExpression'
 }
 
 /** Общие поля всех узлов. loc отсутствует только у узлов, синтезированных проходами без исходной позиции. */
@@ -80,6 +84,17 @@ export interface LiteralNode extends NodeBase { type: NodeType.LITERAL; value: L
 /** "a ${x} b ${y} c" → quasis ["a ", " b ", " c"], expressions [x, y]; quasis всегда на один длиннее. */
 export interface TemplateLiteralNode extends NodeBase { type: NodeType.TEMPLATE_LITERAL; quasis: string[]; expressions: ASTNode[]; }
 
+/** Метод genus; метод с именем initium — конструктор. */
+export interface MethodNode { name: string; params: string[]; body: BlockNode; loc?: SourceLoc; }
+/** genus Canis ex Animal { initium(n) { ... } latra() { ... } } */
+export interface ClassDeclNode extends NodeBase { type: NodeType.CLASS_DECL; name: string; superClass: IdentifierNode | null; methods: MethodNode[]; }
+/** crea Canis(args) → new Canis(args) (Res и Series — отдельные узлы CreateExpression). */
+export interface NewExprNode extends NodeBase { type: NodeType.NEW_EXPR; callee: IdentifierNode; arguments: ASTNode[]; }
+/** ipse → this */
+export interface ThisExprNode extends NodeBase { type: NodeType.THIS_EXPR; }
+/** superior → super; парсер допускает только superior(...) и superior.meth */
+export interface SuperExprNode extends NodeBase { type: NodeType.SUPER_EXPR; }
+
 /** Пара `key : value` в `crea Res(...)`. Ключ `name :` (голое имя) парсится как строковый литерал. */
 export interface Property { key: ASTNode; value: ASTNode; }
 
@@ -97,4 +112,5 @@ export type ASTNode =
     | UnaryExprNode | AssignmentExprNode | CallExprNode | IdentifierNode | LiteralNode
     | CreateExpressionNode | MemberExpressionNode
     | BreakStatementNode | ContinueStatementNode | ForOfStatementNode | TryStatementNode | ThrowStatementNode
-    | ConditionalExprNode | FunctionExprNode | TemplateLiteralNode;
+    | ConditionalExprNode | FunctionExprNode | TemplateLiteralNode
+    | ClassDeclNode | NewExprNode | ThisExprNode | SuperExprNode;

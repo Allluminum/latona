@@ -123,3 +123,32 @@ test('лямбды и functio-выражения: параметры и имя �
 test('лямбда может ссылаться на константу, которой её присваивают (вызов будет позже)', () => {
     assert.deepEqual(diagnostics('constans fib = n => n < 2 ? n : fib(n - 1) + fib(n - 2)\nscribe(fib(10))'), []);
 });
+
+test('ipse — только в методах и лямбдах внутри них', () => {
+    assert.deepEqual(diagnostics('scribe(ipse)'), ['1:8 ipse можно использовать только в методах genus (и в лямбдах внутри них)']);
+    assert.deepEqual(diagnostics('genus A { m() { reddo functio () { reddo ipse } } }'),
+        ['1:42 ipse можно использовать только в методах genus (и в лямбдах внутри них)']);
+    assert.deepEqual(diagnostics('genus A { m() { reddo () => ipse } }'), []);
+});
+
+test('superior и initium наследника', () => {
+    assert.deepEqual(diagnostics('genus A { m() { reddo superior.m() } }'),
+        ['1:23 superior можно использовать только в методах genus-наследника (genus A ex B)']);
+    assert.deepEqual(diagnostics('genus A {}\ngenus B ex A { m() { superior() } }'),
+        ['2:22 superior(...) можно вызвать только в initium; в методе — superior.methodus(...)']);
+    assert.deepEqual(diagnostics('genus A {}\ngenus B ex A { initium() { ipse.x = 1 } }'),
+        ['2:16 initium наследника должен вызвать superior(...) — конструктор genus A']);
+});
+
+test('genus: дубликаты методов, constructor, встроенные имена, TDZ, присваивание', () => {
+    assert.deepEqual(diagnostics('genus A { m() { } m() { } }'), ["1:19 Метод 'm' уже объявлен в genus A"]);
+    assert.deepEqual(diagnostics('genus A { constructor() { } }'), ['1:11 Конструктор в genus называется initium, а не constructor']);
+    assert.deepEqual(diagnostics('genus Res { }'), ["1:7 Имя 'Res' занято встроенным crea Res(...), выбери другое"]);
+    assert.deepEqual(diagnostics('scribe(crea A())\ngenus A { }'), ["1:13 'A' используется до объявления"]);
+    assert.deepEqual(diagnostics('genus A { }\nA = 1'), ["2:1 Нельзя присвоить значение 'A': это genus"]);
+});
+
+test('crea и наследование требуют genus, а не функцию', () => {
+    assert.deepEqual(diagnostics('functio f() { }\nscribe(crea f())'), ["2:13 crea ожидает genus, а 'f' — функция"]);
+    assert.deepEqual(diagnostics('functio f() { }\ngenus A ex f { }'), ["2:12 'f' — функция, наследовать можно только от genus"]);
+});

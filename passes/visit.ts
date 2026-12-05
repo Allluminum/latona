@@ -46,6 +46,13 @@ export function children(node: ASTNode): ASTNode[] {
             return [node.body];
         case NodeType.TEMPLATE_LITERAL:
             return node.expressions;
+        case NodeType.CLASS_DECL:
+            return [...(node.superClass ? [node.superClass] : []), ...node.methods.map(m => m.body)];
+        case NodeType.NEW_EXPR:
+            return [node.callee, ...node.arguments];
+        case NodeType.THIS_EXPR:
+        case NodeType.SUPER_EXPR:
+            return [];
         case NodeType.IDENTIFIER:
         case NodeType.LITERAL:
         case NodeType.BREAK_STATEMENT:
@@ -112,6 +119,14 @@ export function mapChildren<T extends ASTNode>(node: T, f: (child: ASTNode) => A
             return { ...n, body: f(n.body) } as T;
         case NodeType.TEMPLATE_LITERAL:
             return { ...n, expressions: n.expressions.map(f) } as T;
+        case NodeType.CLASS_DECL:
+            // superClass — ссылка на имя, не преобразуется
+            return { ...n, methods: n.methods.map(m => ({ ...m, body: block(m.body) })) } as T;
+        case NodeType.NEW_EXPR:
+            return { ...n, arguments: n.arguments.map(f) } as T;
+        case NodeType.THIS_EXPR:
+        case NodeType.SUPER_EXPR:
+            return node;
         case NodeType.IDENTIFIER:
         case NodeType.LITERAL:
         case NodeType.BREAK_STATEMENT:

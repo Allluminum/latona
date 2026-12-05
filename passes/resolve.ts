@@ -6,16 +6,23 @@
 //   - присваивание константе;
 //   - повторное объявление в одной области, повторяющиеся параметры;
 //   - reddo вне функции, frange/perge вне цикла;
+//   - ipse вне метода, superior вне наследника, initium наследника без superior(...);
 //   - имена, которые нельзя использовать в сгенерированном JS (class, new, ...).
 //
 // Проход только читает AST и возвращает список диагностик; запускается после хоистинга,
 // поэтому видит тот порядок объявлений, который попадёт в JS.
-import { NodeType, type ASTNode, type BlockNode } from '../ast.js';
+import { NodeType, type ASTNode, type BlockNode, type ClassDeclNode } from '../ast.js';
 import type { Diagnostic, SourceLoc } from '../diagnostics.js';
-import { children } from './visit.js';
+import { children, some } from './visit.js';
 import * as C from '../constants.js';
 
-type BindingKind = 'varia' | 'constans' | 'functio' | 'param';
+type BindingKind = 'varia' | 'constans' | 'functio' | 'param' | 'genus';
+
+/** Где мы относительно genus: ipse доступен в методах и в лямбдах внутри них, но не в functio. */
+interface ClassContext {
+    hasSuper: boolean;
+    isConstructor: boolean;
+}
 
 interface Binding {
     kind: BindingKind;
@@ -62,7 +69,11 @@ const KIND_NAMES: Record<BindingKind, string> = {
     constans: 'константа',
     functio: 'функция',
     param: 'параметр',
+    genus: 'genus',
 };
+
+/** Имена, которые нельзя дать genus: они встроены в crea. */
+const BUILTIN_CLASSES: ReadonlySet<string> = new Set([C.CLASS_RES, C.CLASS_SERIES]);
 
 export function resolve(program: ASTNode): Diagnostic[] {
     const r = new Resolver();
@@ -75,6 +86,7 @@ class Resolver {
     readonly diagnostics: Diagnostic[] = [];
     /** Глубина циклов в текущей функции (frange/perge не пересекают границу функции). */
     private loopDepth = 0;
+    private classContext: ClassContext | null = null;
 
     private report(message: string, loc: SourceLoc | undefined): void {
         this.diagnostics.push({ message, loc });
@@ -90,6 +102,9 @@ class Resolver {
                 this.declare(scope, stmt.name, stmt.kind === C.KEYWORDS.CONSTANS ? 'constans' : 'varia', stmt.loc);
             } else if (stmt.type === NodeType.FUNCTION_DECL) {
                 this.declare(scope, stmt.name, 'functio', stmt.loc);
+            } else if (stmt.type === NodeType.CLASS_DECL) {
+                // как class в JS: до объявления — мёртвая зона
+                this.declare(scope, stmt.name, 'genus', stmt.loc, false);
             }
         }
         for (const stmt of body) this.statement(stmt, scope);
@@ -118,16 +133,48 @@ class Resolver {
         this.loopDepth--;
     }
 
-    /** Тело функции (блок или выражение лямбды): новая область, свой счётчик циклов. */
-    private functionBody(params: string[], body: ASTNode, scope: Scope, loc: SourceLoc | undefined): void {
+    /**
+     * Тело функции (блок или выражение лямбды): новая область, свой счётчик циклов.
+     * classContext: для метода — его контекст, для лямбды — 'inherit' (this лексический), для functio — null.
+     */
+    private functionBody(params: string[], body: ASTNode, scope: Scope, loc: SourceLoc | undefined,
+                         classContext: ClassContext | null | 'inherit' = null): void {
         const fnScope = new Scope(scope, scope.functionDepth + 1);
         for (const param of params) this.declare(fnScope, param, 'param', loc);
         const outerLoops = this.loopDepth;
+        const outerClass = this.classContext;
         this.loopDepth = 0;
+        if (classContext !== 'inherit') this.classContext = classContext;
         // параметры и тело — одна область: `functio f(a) { varia a = 1 }` — повторное объявление
         if (body.type === NodeType.BLOCK) this.statements(body.body, fnScope);
         else this.expression(body, fnScope);
         this.loopDepth = outerLoops;
+        this.classContext = outerClass;
+    }
+
+    private classDeclaration(node: ClassDeclNode, scope: Scope): void {
+        if (BUILTIN_CLASSES.has(node.name)) {
+            this.report(`Имя '${node.name}' занято встроенным crea ${node.name}(...), выбери другое`, node.loc);
+        }
+        if (node.superClass) {
+            const parent = this.reference(node.superClass.name, node.superClass.loc, scope);
+            if (parent?.kind === 'functio') this.report(`'${node.superClass.name}' — функция, наследовать можно только от genus`, node.superClass.loc);
+        }
+        const seen = new Set<string>();
+        for (const method of node.methods) {
+            if (seen.has(method.name)) this.report(`Метод '${method.name}' уже объявлен в genus ${node.name}`, method.loc);
+            seen.add(method.name);
+            if (method.name === 'constructor') {
+                this.report(`Конструктор в genus называется ${C.CONSTRUCTOR_NAME}, а не constructor`, method.loc);
+            }
+            const isConstructor = method.name === C.CONSTRUCTOR_NAME;
+            if (isConstructor && node.superClass && !some(method.body, isSuperCall)) {
+                this.report(`initium наследника должен вызвать superior(...) — конструктор genus ${node.superClass.name}`, method.loc);
+            }
+            this.functionBody(method.params, method.body, scope, method.loc, { hasSuper: node.superClass !== null, isConstructor });
+        }
+        const binding = scope.lookup(node.name);
+        if (binding) binding.initialized = true;
     }
 
     private statement(node: ASTNode, scope: Scope): void {
@@ -140,6 +187,9 @@ class Resolver {
             }
             case NodeType.FUNCTION_DECL:
                 this.functionBody(node.params, node.body, scope, node.loc);
+                return;
+            case NodeType.CLASS_DECL:
+                this.classDeclaration(node, scope);
                 return;
             case NodeType.IF_STATEMENT:
                 this.expression(node.condition, scope);
@@ -216,7 +266,25 @@ class Resolver {
                     outer = new Scope(scope, scope.functionDepth);
                     this.declare(outer, node.name, 'functio', node.loc);
                 }
-                this.functionBody(node.params, node.body, outer, node.loc);
+                this.functionBody(node.params, node.body, outer, node.loc, node.arrow ? 'inherit' : null);
+                return;
+            }
+            case NodeType.THIS_EXPR:
+                if (!this.classContext) this.report('ipse можно использовать только в методах genus (и в лямбдах внутри них)', node.loc);
+                return;
+            case NodeType.SUPER_EXPR:
+                if (!this.classContext?.hasSuper) this.report('superior можно использовать только в методах genus-наследника (genus A ex B)', node.loc);
+                return;
+            case NodeType.CALL_EXPR:
+                if (node.callee.type === NodeType.SUPER_EXPR && this.classContext?.hasSuper && !this.classContext.isConstructor) {
+                    this.report('superior(...) можно вызвать только в initium; в методе — superior.methodus(...)', node.callee.loc);
+                }
+                for (const child of children(node)) this.expression(child, scope);
+                return;
+            case NodeType.NEW_EXPR: {
+                const binding = this.reference(node.callee.name, node.callee.loc, scope);
+                if (binding?.kind === 'functio') this.report(`crea ожидает genus, а '${node.callee.name}' — функция`, node.callee.loc);
+                for (const arg of node.arguments) this.expression(arg, scope);
                 return;
             }
             case NodeType.MEMBER_EXPR:
@@ -254,10 +322,14 @@ class Resolver {
                 : `Присваивание необъявленному имени '${name}': объяви его через varia`, loc);
             return;
         }
-        if (binding.kind === 'constans' || binding.kind === 'functio') {
+        if (binding.kind === 'constans' || binding.kind === 'functio' || binding.kind === 'genus') {
             this.report(`Нельзя присвоить значение '${name}': это ${KIND_NAMES[binding.kind]}`, loc);
             return;
         }
         this.reference(name, loc, scope);
     }
+}
+
+function isSuperCall(node: ASTNode): boolean {
+    return node.type === NodeType.CALL_EXPR && node.callee.type === NodeType.SUPER_EXPR;
 }

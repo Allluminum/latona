@@ -1,6 +1,6 @@
 // codegen.ts — AST → JavaScript.
 // Выражения печатаются с учётом приоритетов: скобки ставятся только там, где они нужны.
-import { NodeType, type ASTNode, type BlockNode, type CreateExpressionNode, type DeclarationNode, type LiteralNode } from './ast.js';
+import { NodeType, type ASTNode, type BlockNode, type ClassDeclNode, type CreateExpressionNode, type DeclarationNode, type LiteralNode } from './ast.js';
 import * as C from './constants.js';
 
 /** Приоритеты операторов JS (чем больше, тем сильнее связывает). */
@@ -16,13 +16,13 @@ const BINARY_PREC: Readonly<Record<string, number>> = {
     '||': 4,
     '&&': 5,
     '==': 8, '!=': 8,
-    '<': 9, '>': 9, '<=': 9, '>=': 9,
+    '<': 9, '>': 9, '<=': 9, '>=': 9, est: 9,
     '+': 11, '-': 11,
     '*': 12, '/': 12, '%': 12,
 };
 
-/** Сравнение в Latona всегда строгое: == → ===, != → !== (без неявных приведений JS). */
-const JS_OPERATOR: Readonly<Record<string, string>> = { '==': '===', '!=': '!==' };
+/** Сравнение в Latona всегда строгое: == → ===, != → !== (без неявных приведений JS); est → instanceof. */
+const JS_OPERATOR: Readonly<Record<string, string>> = { '==': '===', '!=': '!==', est: 'instanceof' };
 
 const IDENTIFIER_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
@@ -102,6 +102,8 @@ export class CodeGenerator {
             }
             case NodeType.BLOCK:
                 return this.block(node);
+            case NodeType.CLASS_DECL:
+                return this.classDeclaration(node);
             default:
                 throw new Error(`Внутренняя ошибка: ${node.type} не является инструкцией`);
         }
@@ -113,6 +115,18 @@ export class CodeGenerator {
         if (!node.initializer) return `let ${node.name}`;
         const kind = node.kind === C.KEYWORDS.CONSTANS ? 'const' : 'let';
         return `${kind} ${node.name} = ${this.expr(node.initializer, PREC.ASSIGN)}`;
+    }
+
+    private classDeclaration(node: ClassDeclNode): string {
+        const head = `class ${node.name}${node.superClass ? ` extends ${node.superClass.name}` : ''}`;
+        if (node.methods.length === 0) return `${head} {}`;
+        this.depth++;
+        const methods = node.methods.map(m => {
+            const name = m.name === C.CONSTRUCTOR_NAME ? 'constructor' : m.name;
+            return `${this.pad()}${name}(${m.params.join(', ')}) ${this.block(m.body)}`;
+        });
+        this.depth--;
+        return `${head} {\n${methods.join('\n\n')}\n${this.pad()}}`;
     }
 
     private block(node: BlockNode): string {
@@ -192,6 +206,15 @@ export class CodeGenerator {
 
             case NodeType.CREATE_EXPRESSION:
                 return [this.create(node), PREC.PRIMARY];
+
+            case NodeType.NEW_EXPR:
+                return [`new ${node.callee.name}(${node.arguments.map(a => this.expr(a, PREC.ASSIGN)).join(', ')})`, PREC.POSTFIX];
+
+            case NodeType.THIS_EXPR:
+                return ['this', PREC.PRIMARY];
+
+            case NodeType.SUPER_EXPR:
+                return ['super', PREC.PRIMARY];
 
             case NodeType.TEMPLATE_LITERAL: {
                 const code = node.quasis.map((q, i) => escapeTemplate(q) + (i < node.expressions.length ? `\${${this.expr(node.expressions[i])}}` : ''));

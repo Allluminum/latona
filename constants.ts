@@ -18,8 +18,15 @@ export const KEYWORDS = {
     CONARE: 'conare',     // try — «попытайся»
     CAPE: 'cape',         // catch — «лови»
     DENIQUE: 'denique',   // finally — «наконец»
-    IACE: 'iace'          // throw — «брось»
+    IACE: 'iace',         // throw — «брось»
+    GENUS: 'genus',       // class — «род»
+    IPSE: 'ipse',         // this — «сам»
+    SUPERIOR: 'superior', // super — «высший»
+    EST: 'est'            // instanceof — «есть»: x est Canis
 } as const;
+
+/** Имя метода-конструктора в genus (контекстное, не ключевое слово). */
+export const CONSTRUCTOR_NAME = 'initium'; // «начало»
 
 export const KEYWORD_SET = new Set(Object.values(KEYWORDS));
 

@@ -1,0 +1,45 @@
+// genus, initium, ipse, наследование (ex), superior, crea, est
+genus Animal {
+  initium(nomen) {
+    ipse.nomen = nomen
+  }
+  vox() { reddo "..." }
+  loquere() { reddo "${ipse.nomen} dicit ${ipse.vox()}" }
+}
+
+genus Canis ex Animal {
+  initium(nomen, ossa) {
+    superior(nomen)
+    ipse.ossa = ossa
+  }
+  vox() { reddo "baubau" }
+  loquere() { reddo superior.loquere() + " (ossa: ${ipse.ossa})" }
+}
+
+genus Feles ex Animal {
+  vox() { reddo "miau" }
+}
+
+constans animalia = crea Series(crea Animal("Ignotus"), crea Canis("Rex", 3), crea Feles("Tom"))
+pro (a ex animalia) { scribe(a.loquere()) }
+
+constans rex = animalia[1]
+scribe(rex est Canis, rex est Animal, rex est Feles, crea Feles("x") est Animal)
+
+// лямбды в методах видят ipse; методы-ключевые слова допустимы
+genus Numerator {
+  initium() { ipse.n = 0 }
+  adde(lista) {
+    lista.forEach(x => { ipse.n += x })
+    reddo ipse
+  }
+  ex() { reddo ipse.n }
+}
+scribe(crea Numerator().adde(crea Series(1, 2, 3)).adde(crea Series(4)).ex())
+
+// встроенные классы JS тоже через crea
+constans m = crea Map()
+m.set("a", 1)
+scribe(m.get("a"), crea Error("vae").message)
+genus Vacuum {}
+scribe(crea Vacuum() est Vacuum)

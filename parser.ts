@@ -5,7 +5,7 @@ import {
     NodeType, type ASTNode, type ProgramNode, type BlockNode, type DeclarationNode,
     type FunctionDeclNode, type IfStatementNode, type WhileStatementNode, type ForStatementNode,
     type ReturnStatementNode, type CreateExpressionNode, type ForOfStatementNode, type TryStatementNode, type FunctionExprNode,
-    type TemplateLiteralNode, type Property, type LiteralValue
+    type TemplateLiteralNode, type ClassDeclNode, type MethodNode, type NewExprNode, type Property, type LiteralValue
 } from './ast.js';
 import * as C from './constants.js';
 
@@ -17,7 +17,7 @@ const BINARY_LEVELS: readonly (readonly string[])[] = [
     ['||'],
     ['&&'],
     ['==', '!='],
-    ['<', '>', '<=', '>='],
+    ['<', '>', '<=', '>=', C.KEYWORDS.EST],
     ['+', '-'],
     ['*', '/', '%'],
 ];
@@ -145,6 +145,8 @@ export class Parser {
                 case C.KEYWORDS.CAPE:
                 case C.KEYWORDS.DENIQUE:
                     throw this.error(`'${this.currentToken.value}' без conare: ожидается conare { ... } ${this.currentToken.value} ...`);
+                case C.KEYWORDS.GENUS:
+                    return this.parseClassDeclaration();
                 case C.KEYWORDS.ALIAS:
                     throw this.error("'alias' без si: ветка alias должна идти сразу после блока si (...) { ... }");
             }
@@ -176,6 +178,32 @@ export class Parser {
         const params = this.parseParams();
         const body = this.parseBlock();
         return { type: NodeType.FUNCTION_DECL, name: nameToken.value, params, body, loc: locOf(nameToken) };
+    }
+
+    /** genus Nomen [ex Parens] { methodus(a) { ... } ... } */
+    private parseClassDeclaration(): ClassDeclNode {
+        this.expect(TokenType.KEYWORD, C.KEYWORDS.GENUS);
+        const nameToken = this.expect(TokenType.IDENTIFIER);
+        let superClass: ClassDeclNode['superClass'] = null;
+        if (this.match(TokenType.KEYWORD, C.KEYWORDS.EX)) {
+            const parent = this.expect(TokenType.IDENTIFIER);
+            superClass = { type: NodeType.IDENTIFIER, name: parent.value, loc: locOf(parent) };
+        }
+        const open = this.expect(TokenType.PUNCTUATION, C.OPEN_BRACE);
+        const methods: MethodNode[] = [];
+        while (!this.checkPunct(C.CLOSE_BRACE)) {
+            if (this.check(TokenType.EOF)) throw this.error(`genus не закрыт: нет '}' для '{' в строке ${open.line}`, open);
+            const isMethodStart = this.isPropertyName(this.currentToken) && this.peek().type === TokenType.PUNCTUATION && this.peek().value === C.OPEN_PAREN;
+            if (!isMethodStart) {
+                throw this.error(`В теле genus ожидался метод: имя(параметры) { ... }, а встретилось ${this.describe(this.currentToken)}`);
+            }
+            const methodName = this.advance();
+            const params = this.parseParams();
+            const body = this.parseBlock();
+            methods.push({ name: methodName.value, params, body, loc: locOf(methodName) });
+        }
+        this.advance();
+        return { type: NodeType.CLASS_DECL, name: nameToken.value, superClass, methods, loc: locOf(nameToken) };
     }
 
     /** (a, b, c) */
@@ -351,12 +379,19 @@ export class Parser {
         if (level === BINARY_LEVELS.length) return this.parseUnary();
         const operators = BINARY_LEVELS[level];
         let left = this.parseBinary(level + 1);
-        while (this.currentToken.type === TokenType.OPERATOR && operators.includes(this.currentToken.value)) {
+        while (this.isBinaryOperator(operators)) {
             const op = this.advance();
             const right = this.parseBinary(level + 1);
             left = { type: NodeType.BINARY_EXPR, operator: op.value, left, right, loc: locOf(op) };
         }
         return left;
+    }
+
+    /** Бинарные операторы — это OPERATOR-токены и ключевое слово est. */
+    private isBinaryOperator(operators: readonly string[]): boolean {
+        const t = this.currentToken;
+        const isOperatorToken = t.type === TokenType.OPERATOR || (t.type === TokenType.KEYWORD && t.value === C.KEYWORDS.EST);
+        return isOperatorToken && operators.includes(t.value);
     }
 
     private parseUnary(): ASTNode {
@@ -390,6 +425,17 @@ export class Parser {
                 }
                 if (token.value === C.KEYWORDS.CREA) return this.parseCreate();
                 if (token.value === C.KEYWORDS.FUNCTIO) return this.parseFunctionExpression();
+                if (token.value === C.KEYWORDS.IPSE) {
+                    this.advance();
+                    return { type: NodeType.THIS_EXPR, loc };
+                }
+                if (token.value === C.KEYWORDS.SUPERIOR) {
+                    this.advance();
+                    if (!this.checkPunct(C.OPEN_PAREN) && !this.checkPunct(C.DOT)) {
+                        throw this.error('superior можно только вызвать — superior(...) в initium — или обратиться к методу родителя: superior.methodus(...)', token);
+                    }
+                    return { type: NodeType.SUPER_EXPR, loc };
+                }
                 // scribe — встроенная функция печати, ведёт себя как обычное имя
                 if (token.value === C.KEYWORDS.SCRIBE) {
                     this.advance();
@@ -424,8 +470,9 @@ export class Parser {
      * crea Res( name : "Latona", "k" + 1 : v, ... ) — объект из пар ключ : значение.
      *   Голое имя перед ':' — строковый ключ (name : v ≡ "name" : v).
      * crea Series( a, b, ... ) — массив.
+     * crea Nomen( a, b ) — экземпляр genus (или встроенного класса JS: crea Date()).
      */
-    private parseCreate(): CreateExpressionNode {
+    private parseCreate(): CreateExpressionNode | NewExprNode {
         const loc = locOf(this.expect(TokenType.KEYWORD, C.KEYWORDS.CREA));
         const classToken = this.expect(TokenType.IDENTIFIER);
         this.expect(TokenType.PUNCTUATION, C.OPEN_PAREN);
@@ -448,7 +495,8 @@ export class Parser {
             });
             return { type: NodeType.CREATE_EXPRESSION, className: 'Res', properties, loc };
         }
-        throw this.error(`Неизвестный тип '${classToken.value}' для crea: ожидается ${C.CLASS_RES} или ${C.CLASS_SERIES}`, classToken);
+        const args = this.parseCommaList(() => this.parseExpression());
+        return { type: NodeType.NEW_EXPR, callee: { type: NodeType.IDENTIFIER, name: classToken.value, loc: locOf(classToken) }, arguments: args, loc };
     }
 
     /** Имя свойства: любое имя, в т.ч. ключевое слово (o.ex, crea Res(si : 1)), кроме verum/falsum/nihil. */
