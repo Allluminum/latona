@@ -6,13 +6,14 @@
 ```
 functio saluto(nomen) {
   si (nomen == nihil) { reddo "Salve, ignote!" }
-  reddo "Salve, " + nomen + "!"
+  reddo "Salve, ${nomen}!"
 }
 
-constans homines = crea Series("Marcus", "Iulia")
-pro (varia i = 0; i < homines.length; i = i + 1) {
-  scribe(saluto(homines[i]))
+constans homines = crea Series("Marcus", "Iulia", nihil)
+pro (homo ex homines) {
+  scribe(saluto(homo))
 }
+scribe("longitudines: ${homines.map(h => h ? h.length : 0).join(", ")}")
 ```
 
 ## Конвейер
@@ -28,29 +29,53 @@ pro (varia i = 0; i < homines.length; i = i + 1) {
 
 - `passes/visit.ts` — единственное место, которое знает структуру узлов (`children`, `mapChildren`,
   `transformUp`, `some`); проходы строятся поверх него.
-- `passes/constantFolder.ts` — свёртка констант (`1 + 2 * 3 → 7`). Покрыта тестами, в CLI пока не подключена.
+- `passes/constantFolder.ts` — свёртка констант (`1 + 2 * 3 → 7`, `"${1 + 1}" → "2"`, `verum ? a : b → a`). Покрыта тестами, в CLI пока не подключена.
 - `compiler.ts` — программный API: `compileSource(source, { hoisting })`.
 - `compile.ts` — CLI.
 
 ## Язык
 
+Полный обзор на одной программе — `examples/lingua.lat`.
+
 | Latona | JavaScript |
 |---|---|
 | `varia x = 1` / `constans y = 2` | `let` / `const` (инициализатор обязателен) |
 | `functio f(a, b) { reddo a + b }` | `function` / `return` |
-| `si (c) { } alias { }` | `if` / `else` |
+| `functio (a) { ... }`, `x => x * 2`, `(a, b) => { ... }` | функция-выражение, стрелочная функция |
+| `si (c) { } alias si (d) { } alias { }` | `if` / `else if` / `else` |
 | `dum (c) { }` | `while` |
-| `pro (varia i = 0; i < n; i = i + 1) { }` | `for` |
+| `pro (varia i = 0; i < n; i += 1) { }` | `for` |
+| `pro (x ex lista) { }` | `for (let x of lista)` |
+| `frange` / `perge` | `break` / `continue` |
+| `conare { } cape (e) { } denique { }` | `try` / `catch` / `finally` (`cape` без параметра тоже можно) |
+| `iace valor` | `throw` |
 | `verum` / `falsum` / `nihil` | `true` / `false` / `null` |
+| `"Salve, ${nomen}!"` | `` `Salve, ${nomen}!` `` |
 | `scribe(a, b)` | `console.log(a, b)` |
 | `crea Res(name : "x", "k" + 1 : v)` | `{ name: "x", ["k" + 1]: v }` |
 | `crea Series(1, 2, 3)` | `[1, 2, 3]` |
-| `o.prop`, `o["key"]`, `o.meth()`, `a[0]` | то же |
+| `o.prop`, `o["key"]`, `o.meth()`, `a[0]` | то же (ключевые слова тоже годятся как имена свойств: `o.ex`) |
 
-- Операторы: `+ - * / %`, `== != < > <= >=`, `&& || !`, `=`.
-- Строки в `"..."` или `'...'`, escape-последовательности `\n \t \r \0 \\ \" \' \uXXXX`; перенос строки внутри строки запрещён.
+Операторы, от слабых к сильным:
+
+| Операторы | Примечание |
+|---|---|
+| `=` `+=` `-=` `*=` `/=` `%=` | |
+| `c ? a : b` | |
+| `\|\|` | |
+| `&&` | |
+| `==` `!=` | **строгие**: компилируются в `===` / `!==` |
+| `<` `>` `<=` `>=` | |
+| `+` `-` | |
+| `*` `/` `%` | |
+| `-x`, `!x` | унарные |
+
+- Строки в `"..."` или `'...'`, escape-последовательности `\n \t \r \0 \\ \" \' \uXXXX \$`.
+  - В подстановке `${...}` может стоять любое выражение, в том числе строки с той же кавычкой и вложенные подстановки.
+  - `\${` — буквальный текст `${`.
+  - Перенос строки внутри строки запрещён.
 - `;` необязательна. Комментарии `//` и `/* */`.
-- Встроенные объекты JS (`Math`, `JSON`, `Number`, …) доступны без объявления.
+- Встроенные объекты JS (`Math`, `JSON`, `Number`, …) доступны без объявления; методы массивов и строк — как в JS.
 
 ## Ошибки
 
@@ -69,7 +94,7 @@ pro (varia i = 0; i < homines.length; i = i + 1) {
 - использование до объявления (TDZ);
 - присваивание константе, функции или необъявленному имени;
 - повторные объявления;
-- `reddo` вне функции;
+- `reddo` вне функции, `frange`/`perge` вне цикла;
 - имена, зарезервированные в JS.
 
 ## Хоистинг (`--hoist`)

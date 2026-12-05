@@ -84,3 +84,15 @@
 - Пример: examples/series-demo.lat (должен демонстрировать создание, доступ, методы, вложенные массивы).
 - Всегда сохранять в dist/, коммит после правок, русский в доках/планах.
 - Взаимодействует с hoisting (инициализаторы с crea переносятся корректно).
+
+## Управляющие конструкции и выражения (core, без флага)
+- `alias si (...)` — else-if (IfStatement.elseBranch может быть IfStatement).
+- `frange` / `perge` — break / continue; вне цикла — ошибка resolve (граница функции сбрасывает контекст цикла).
+- `pro (x ex lista)` — for-of → `for (let x of lista)`; различается с обычным `pro (...; ...; ...)` по `ex` после имени.
+- `conare { } cape (e) { } denique { }`, `iace expr` — try/catch/finally/throw.
+- `+= -= *= /= %=` — AssignmentExpression.operator; тернарный `c ? a : b` — ConditionalExpression.
+- Функции-выражения: `functio [имя](...) { }` и лямбды `x => expr`, `(a, b) => { }` — FunctionExpression (arrow: true/false).
+- Подстановки `"...${expr}..."` — лексер выдаёт TEMPLATE с частями, каждое `${}` разбирается отдельным Parser со смещением позиции (ошибки указывают место в файле). `\${` — буквальный текст.
+- `==` / `!=` компилируются в `===` / `!==` (сравнение в Latona строгое).
+- Ключевые слова допустимы как имена свойств (`o.ex`, `crea Res(si : 1)`), кроме verum/falsum/nihil.
+- Пример всего вместе: examples/lingua.lat (→ dist/lingua.js).

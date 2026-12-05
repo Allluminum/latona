@@ -1,0 +1,60 @@
+// Обзор языка на маленькой задаче: ведомость учеников.
+//   npx tsx compile.ts examples/lingua.lat dist/lingua.js
+//   node dist/lingua.js
+
+constans discipuli = crea Series(
+  crea Res(nomen : "Marcus", notae : crea Series(5, 4, 5)),
+  crea Res(nomen : "Iulia", notae : crea Series(3, 4)),
+  crea Res(nomen : "Gaius", notae : crea Series()),
+  crea Res(nomen : "Livia", notae : crea Series(2, 3, 2))
+)
+
+// лямбды и методы массивов JS
+constans summa = lista => lista.reduce((acc, x) => acc + x, 0)
+
+functio media(notae) {
+  si (notae.length == 0) {
+    iace crea Res(causa : "nullae notae")
+  }
+  reddo summa(notae) / notae.length
+}
+
+// alias si — цепочка условий
+functio gradus(m) {
+  si (m >= 4.5) { reddo "optime" }
+  alias si (m >= 3.5) { reddo "bene" }
+  alias si (m >= 2.5) { reddo "satis" }
+  alias { reddo "male" }
+}
+
+varia numerati = 0
+varia optimi = crea Series()
+
+// pro (x ex lista) — перебор; conare/cape — ошибки
+pro (d ex discipuli) {
+  conare {
+    constans m = media(d.notae)
+    scribe("${d.nomen}: ${m.toFixed(2)} — ${gradus(m)}")
+    si (gradus(m) == "optime") { optimi.push(d.nomen) }
+    numerati += 1
+  } cape (e) {
+    scribe("${d.nomen}: omissus (${e.causa})")
+  }
+}
+
+scribe("numerati: ${numerati} ex ${discipuli.length}")
+scribe("optimi: ${optimi.length > 0 ? optimi.join(", ") : "nemo"}")
+
+// dum + frange/perge: первый ученик без двоек
+varia i = 0
+varia primus = nihil
+dum (i < discipuli.length) {
+  constans d = discipuli[i]
+  i += 1
+  si (d.notae.length == 0) { perge }
+  si (d.notae.every(n => n > 2)) {
+    primus = d.nomen
+    frange
+  }
+}
+scribe("primus sine duobus: ${primus}")
