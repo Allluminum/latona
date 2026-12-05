@@ -23,7 +23,9 @@ export enum NodeType {
     CONTINUE_STATEMENT = 'ContinueStatement',
     FOR_OF_STATEMENT = 'ForOfStatement',
     TRY_STATEMENT = 'TryStatement',
-    THROW_STATEMENT = 'ThrowStatement'
+    THROW_STATEMENT = 'ThrowStatement',
+    CONDITIONAL_EXPR = 'ConditionalExpression',
+    FUNCTION_EXPR = 'FunctionExpression'
 }
 
 /** Общие поля всех узлов. loc отсутствует только у узлов, синтезированных проходами без исходной позиции. */
@@ -56,8 +58,16 @@ export interface ExpressionStatementNode extends NodeBase { type: NodeType.EXPRE
 export interface BlockNode extends NodeBase { type: NodeType.BLOCK; body: ASTNode[]; }
 export interface BinaryExprNode extends NodeBase { type: NodeType.BINARY_EXPR; operator: string; left: ASTNode; right: ASTNode; }
 export interface UnaryExprNode extends NodeBase { type: NodeType.UNARY_EXPR; operator: string; argument: ASTNode; }
-/** left — только Identifier или MemberExpression (проверяет парсер). */
-export interface AssignmentExprNode extends NodeBase { type: NodeType.ASSIGNMENT_EXPR; left: ASTNode; right: ASTNode; }
+/** left — только Identifier или MemberExpression (проверяет парсер); operator — '=' или составной ('+=', ...). */
+export interface AssignmentExprNode extends NodeBase { type: NodeType.ASSIGNMENT_EXPR; operator: string; left: ASTNode; right: ASTNode; }
+/** test ? consequent : alternate */
+export interface ConditionalExprNode extends NodeBase { type: NodeType.CONDITIONAL_EXPR; test: ASTNode; consequent: ASTNode; alternate: ASTNode; }
+/**
+ * Функция-выражение:
+ *   functio [имя](a, b) { ... }  → arrow = false, body — блок;
+ *   (a, b) => выражение | { ... } → arrow = true, body — выражение или блок.
+ */
+export interface FunctionExprNode extends NodeBase { type: NodeType.FUNCTION_EXPR; name: string | null; params: string[]; body: ASTNode; arrow: boolean; }
 /** callee — любое выражение: f(), o.meth(), o["meth"](), f()() */
 export interface CallExprNode extends NodeBase { type: NodeType.CALL_EXPR; callee: ASTNode; arguments: ASTNode[]; }
 export interface IdentifierNode extends NodeBase { type: NodeType.IDENTIFIER; name: string; }
@@ -82,4 +92,5 @@ export type ASTNode =
     | ForStatementNode | ReturnStatementNode | ExpressionStatementNode | BlockNode | BinaryExprNode
     | UnaryExprNode | AssignmentExprNode | CallExprNode | IdentifierNode | LiteralNode
     | CreateExpressionNode | MemberExpressionNode
-    | BreakStatementNode | ContinueStatementNode | ForOfStatementNode | TryStatementNode | ThrowStatementNode;
+    | BreakStatementNode | ContinueStatementNode | ForOfStatementNode | TryStatementNode | ThrowStatementNode
+    | ConditionalExprNode | FunctionExprNode;

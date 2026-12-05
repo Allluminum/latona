@@ -40,6 +40,10 @@ export function children(node: ASTNode): ASTNode[] {
             return [node.block, node.handler?.body, node.finalizer].filter((n): n is BlockNode => n != null);
         case NodeType.THROW_STATEMENT:
             return [node.argument];
+        case NodeType.CONDITIONAL_EXPR:
+            return [node.test, node.consequent, node.alternate];
+        case NodeType.FUNCTION_EXPR:
+            return [node.body];
         case NodeType.IDENTIFIER:
         case NodeType.LITERAL:
         case NodeType.BREAK_STATEMENT:
@@ -100,6 +104,10 @@ export function mapChildren<T extends ASTNode>(node: T, f: (child: ASTNode) => A
             } as T;
         case NodeType.THROW_STATEMENT:
             return { ...n, argument: f(n.argument) } as T;
+        case NodeType.CONDITIONAL_EXPR:
+            return { ...n, test: f(n.test), consequent: f(n.consequent), alternate: f(n.alternate) } as T;
+        case NodeType.FUNCTION_EXPR:
+            return { ...n, body: f(n.body) } as T;
         case NodeType.IDENTIFIER:
         case NodeType.LITERAL:
         case NodeType.BREAK_STATEMENT:

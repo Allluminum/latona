@@ -4,7 +4,7 @@ import { CompileError, type SourceLoc } from './diagnostics.js';
 import {
     NodeType, type ASTNode, type ProgramNode, type BlockNode, type DeclarationNode,
     type FunctionDeclNode, type IfStatementNode, type WhileStatementNode, type ForStatementNode,
-    type ReturnStatementNode, type CreateExpressionNode, type ForOfStatementNode, type TryStatementNode, type Property, type LiteralValue
+    type ReturnStatementNode, type CreateExpressionNode, type ForOfStatementNode, type TryStatementNode, type FunctionExprNode, type Property, type LiteralValue
 } from './ast.js';
 import * as C from './constants.js';
 
@@ -98,7 +98,9 @@ export class Parser {
                 case C.KEYWORDS.CONSTANS:
                     return this.parseDeclaration();
                 case C.KEYWORDS.FUNCTIO:
-                    return this.parseFunctionDeclaration();
+                    // functio имя(...) — объявление; functio (...) { } — выражение (например, сразу вызываемое)
+                    if (this.peek().type === TokenType.IDENTIFIER) return this.parseFunctionDeclaration();
+                    break;
                 case C.KEYWORDS.SI:
                     return this.parseIfStatement();
                 case C.KEYWORDS.DUM:
@@ -153,16 +155,15 @@ export class Parser {
     private parseFunctionDeclaration(): FunctionDeclNode {
         this.expect(TokenType.KEYWORD, C.KEYWORDS.FUNCTIO);
         const nameToken = this.expect(TokenType.IDENTIFIER);
-        this.expect(TokenType.PUNCTUATION, C.OPEN_PAREN);
-        const params: string[] = [];
-        if (!this.checkPunct(C.CLOSE_PAREN)) {
-            do {
-                params.push(this.expect(TokenType.IDENTIFIER).value);
-            } while (this.match(TokenType.PUNCTUATION, C.COMMA));
-        }
-        this.expect(TokenType.PUNCTUATION, C.CLOSE_PAREN);
+        const params = this.parseParams();
         const body = this.parseBlock();
         return { type: NodeType.FUNCTION_DECL, name: nameToken.value, params, body, loc: locOf(nameToken) };
+    }
+
+    /** (a, b, c) */
+    private parseParams(): string[] {
+        this.expect(TokenType.PUNCTUATION, C.OPEN_PAREN);
+        return this.parseCommaList(() => this.expect(TokenType.IDENTIFIER).value);
     }
 
     private parseParenCondition(): ASTNode {
@@ -267,16 +268,65 @@ export class Parser {
         return this.parseAssignment();
     }
 
-    /** Присваивание правоассоциативно: a = b = 1. */
+    /** Уровень присваивания: лямбда, `a = b = 1` (правоассоциативно), `x += 1`, тернарный оператор. */
     private parseAssignment(): ASTNode {
-        const left = this.parseBinary(0);
-        const assignToken = this.match(TokenType.OPERATOR, C.ASSIGN);
-        if (!assignToken) return left;
+        if (this.isArrowStart()) return this.parseArrow();
+        const left = this.parseConditional();
+        const op = this.currentToken;
+        if (op.type !== TokenType.OPERATOR || !C.ASSIGN_OPERATORS.has(op.value)) return left;
+        this.advance();
         if (left.type !== NodeType.IDENTIFIER && left.type !== NodeType.MEMBER_EXPR) {
-            throw this.error("Нельзя присвоить значение этому выражению: слева от '=' должно быть имя, obj.prop или obj[key]", assignToken);
+            throw this.error(`Нельзя присвоить значение этому выражению: слева от '${op.value}' должно быть имя, obj.prop или obj[key]`, op);
         }
         const right = this.parseAssignment();
-        return { type: NodeType.ASSIGNMENT_EXPR, left, right, loc: locOf(assignToken) };
+        return { type: NodeType.ASSIGNMENT_EXPR, operator: op.value, left, right, loc: locOf(op) };
+    }
+
+    /** test ? a : b — ветки разбираются как полные выражения, поэтому a ? b : c ? d : e группируется справа. */
+    private parseConditional(): ASTNode {
+        const test = this.parseBinary(0);
+        const question = this.match(TokenType.OPERATOR, C.QUESTION);
+        if (!question) return test;
+        const consequent = this.parseAssignment();
+        this.expect(TokenType.PUNCTUATION, C.COLON);
+        const alternate = this.parseAssignment();
+        return { type: NodeType.CONDITIONAL_EXPR, test, consequent, alternate, loc: locOf(question) };
+    }
+
+    /** `x =>` или `( ... ) =>` — смотрим вперёд до парной скобки, ничего не съедая. */
+    private isArrowStart(): boolean {
+        if (this.check(TokenType.IDENTIFIER)) return this.peek().type === TokenType.OPERATOR && this.peek().value === C.ARROW;
+        if (!this.checkPunct(C.OPEN_PAREN)) return false;
+        let depth = 0;
+        for (let i = this.pos; i < this.tokens.length; i++) {
+            const t = this.tokens[i];
+            if (t.type === TokenType.EOF) return false;
+            if (t.type !== TokenType.PUNCTUATION) continue;
+            if (t.value === C.OPEN_PAREN) depth++;
+            else if (t.value === C.CLOSE_PAREN && --depth === 0) {
+                const next = this.tokens[i + 1];
+                return next?.type === TokenType.OPERATOR && next.value === C.ARROW;
+            }
+        }
+        return false;
+    }
+
+    /** x => выражение, (a, b) => выражение, (a) => { инструкции } */
+    private parseArrow(): FunctionExprNode {
+        const loc = locOf(this.currentToken);
+        const params = this.check(TokenType.IDENTIFIER) ? [this.advance().value] : this.parseParams();
+        this.expect(TokenType.OPERATOR, C.ARROW);
+        const body = this.checkPunct(C.OPEN_BRACE) ? this.parseBlock() : this.parseAssignment();
+        return { type: NodeType.FUNCTION_EXPR, name: null, params, body, arrow: true, loc };
+    }
+
+    /** functio [имя](a, b) { ... } в позиции выражения; имя видно только внутри (для рекурсии). */
+    private parseFunctionExpression(): FunctionExprNode {
+        const loc = locOf(this.expect(TokenType.KEYWORD, C.KEYWORDS.FUNCTIO));
+        const name = this.check(TokenType.IDENTIFIER) ? this.advance().value : null;
+        const params = this.parseParams();
+        const body = this.parseBlock();
+        return { type: NodeType.FUNCTION_EXPR, name, params, body, arrow: false, loc };
     }
 
     private parseBinary(level: number): ASTNode {
@@ -318,6 +368,7 @@ export class Parser {
                     return { type: NodeType.LITERAL, value: literal, loc };
                 }
                 if (token.value === C.KEYWORDS.CREA) return this.parseCreate();
+                if (token.value === C.KEYWORDS.FUNCTIO) return this.parseFunctionExpression();
                 // scribe — встроенная функция печати, ведёт себя как обычное имя
                 if (token.value === C.KEYWORDS.SCRIBE) {
                     this.advance();
@@ -354,7 +405,7 @@ export class Parser {
         if (classToken.value === C.CLASS_RES) {
             const properties = this.parseCommaList((): Property => {
                 let key: ASTNode;
-                if (this.check(TokenType.IDENTIFIER) && this.peek().type === TokenType.PUNCTUATION && this.peek().value === C.COLON) {
+                if (this.isPropertyName(this.currentToken) && this.peek().type === TokenType.PUNCTUATION && this.peek().value === C.COLON) {
                     const id = this.advance();
                     key = { type: NodeType.LITERAL, value: id.value, loc: locOf(id) };
                 } else {
@@ -366,6 +417,11 @@ export class Parser {
             return { type: NodeType.CREATE_EXPRESSION, className: 'Res', properties, loc };
         }
         throw this.error(`Неизвестный тип '${classToken.value}' для crea: ожидается ${C.CLASS_RES} или ${C.CLASS_SERIES}`, classToken);
+    }
+
+    /** Имя свойства: любое имя, в т.ч. ключевое слово (o.ex, crea Res(si : 1)), кроме verum/falsum/nihil. */
+    private isPropertyName(token: Token): boolean {
+        return token.type === TokenType.IDENTIFIER || (token.type === TokenType.KEYWORD && !LITERAL_KEYWORD_VALUES.has(token.value));
     }
 
     /** Список через запятую до ')' включительно (открывающая скобка уже съедена). */
@@ -386,7 +442,10 @@ export class Parser {
             const token = this.currentToken;
             const loc = locOf(token);
             if (this.match(TokenType.PUNCTUATION, C.DOT)) {
-                const prop = this.expect(TokenType.IDENTIFIER);
+                if (!this.isPropertyName(this.currentToken)) {
+                    throw this.error(`После '.' ожидалось имя свойства, а встретилось ${describeToken(this.currentToken)}`);
+                }
+                const prop = this.advance();
                 base = { type: NodeType.MEMBER_EXPR, object: base, property: { type: NodeType.IDENTIFIER, name: prop.value, loc: locOf(prop) }, computed: false, loc };
             } else if (this.match(TokenType.PUNCTUATION, C.OPEN_BRACKET)) {
                 const property = this.parseExpression();

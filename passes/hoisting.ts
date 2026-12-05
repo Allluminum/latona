@@ -50,7 +50,7 @@ function assignmentFor(decl: DeclarationNode, value: ASTNode): ASTNode {
     return {
         type: NodeType.EXPRESSION_STATEMENT,
         loc,
-        expression: { type: NodeType.ASSIGNMENT_EXPR, loc, left: { type: NodeType.IDENTIFIER, name: decl.name, loc }, right: value },
+        expression: { type: NodeType.ASSIGNMENT_EXPR, operator: '=', loc, left: { type: NodeType.IDENTIFIER, name: decl.name, loc }, right: value },
     };
 }
 
@@ -58,7 +58,10 @@ function assignmentFor(decl: DeclarationNode, value: ASTNode): ASTNode {
 function isStatic(node: ASTNode, available: ReadonlySet<string>): boolean {
     switch (node.type) {
         case NodeType.LITERAL:
+        case NodeType.FUNCTION_EXPR: // создание функции ничего не вычисляет — тело выполнится при вызове
             return true;
+        case NodeType.CONDITIONAL_EXPR:
+            return isStatic(node.test, available) && isStatic(node.consequent, available) && isStatic(node.alternate, available);
         case NodeType.IDENTIFIER:
             return available.has(node.name);
         case NodeType.BINARY_EXPR:

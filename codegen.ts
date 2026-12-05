@@ -5,15 +5,16 @@ import * as C from './constants.js';
 
 /** Приоритеты операторов JS (чем больше, тем сильнее связывает). */
 const PREC = {
-    ASSIGN: 2,
+    ASSIGN: 2, // а также лямбда
+    CONDITIONAL: 3,
     UNARY: 14,
     POSTFIX: 17, // вызов, доступ к свойству
     PRIMARY: 18,
 } as const;
 
 const BINARY_PREC: Readonly<Record<string, number>> = {
-    '||': 3,
-    '&&': 4,
+    '||': 4,
+    '&&': 5,
     '==': 8, '!=': 8,
     '<': 9, '>': 9, '<=': 9, '>=': 9,
     '+': 11, '-': 11,
@@ -83,8 +84,8 @@ export class CodeGenerator {
             }
             case NodeType.EXPRESSION_STATEMENT: {
                 const code = this.expr(node.expression);
-                // `{` в начале инструкции JS читает как блок, а не как объект
-                return (code.startsWith('{') ? `(${code})` : code) + ';';
+                // `{` в начале инструкции JS читает как блок, `function` — как объявление
+                return (/^(\{|function\b)/.test(code) ? `(${code})` : code) + ';';
             }
             case NodeType.BLOCK:
                 return this.block(node);
@@ -141,7 +142,24 @@ export class CodeGenerator {
             }
 
             case NodeType.ASSIGNMENT_EXPR:
-                return [`${this.expr(node.left, PREC.POSTFIX)} = ${this.expr(node.right, PREC.ASSIGN)}`, PREC.ASSIGN];
+                return [`${this.expr(node.left, PREC.POSTFIX)} ${node.operator} ${this.expr(node.right, PREC.ASSIGN)}`, PREC.ASSIGN];
+
+            case NodeType.CONDITIONAL_EXPR: {
+                const test = this.expr(node.test, PREC.CONDITIONAL + 1);
+                return [`${test} ? ${this.expr(node.consequent, PREC.ASSIGN)} : ${this.expr(node.alternate, PREC.ASSIGN)}`, PREC.CONDITIONAL];
+            }
+
+            case NodeType.FUNCTION_EXPR: {
+                const params = node.params.join(', ');
+                if (!node.arrow) {
+                    if (node.body.type !== NodeType.BLOCK) throw new Error('Внутренняя ошибка: у functio-выражения тело должно быть блоком');
+                    return [`function ${node.name ?? ''}(${params}) ${this.block(node.body)}`, PREC.PRIMARY];
+                }
+                if (node.body.type === NodeType.BLOCK) return [`(${params}) => ${this.block(node.body)}`, PREC.ASSIGN];
+                const body = this.expr(node.body, PREC.ASSIGN);
+                // объект после => JS читает как блок
+                return [`(${params}) => ${body.startsWith('{') ? `(${body})` : body}`, PREC.ASSIGN];
+            }
 
             case NodeType.CALL_EXPR: {
                 const args = node.arguments.map(arg => this.expr(arg, PREC.ASSIGN)).join(', ');

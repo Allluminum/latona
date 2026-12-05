@@ -2,7 +2,7 @@ import { NodeType, type ASTNode, type ProgramNode, type LiteralValue } from '../
 import { transformUp } from './visit.js';
 
 /**
- * Свёртка констант на AST: 1 + 2 * 3 → 7, "a" + "b" → "ab", !falsum → verum.
+ * Свёртка констант на AST: 1 + 2 * 3 → 7, "a" + "b" → "ab", !falsum → verum, verum ? a : b → a.
  * Семантика совпадает с JS (сгенерированный код использует те же операторы),
  * поэтому свёртка не меняет поведение программы — это проверяет tests/constantFolder.test.ts.
  */
@@ -19,6 +19,9 @@ function foldNode(node: ASTNode): ASTNode {
     if (node.type === NodeType.UNARY_EXPR && node.argument.type === NodeType.LITERAL) {
         const folded = tryFoldUnary(node.operator, node.argument.value);
         if (folded) return { type: NodeType.LITERAL, value: folded.value, loc: node.loc };
+    }
+    if (node.type === NodeType.CONDITIONAL_EXPR && node.test.type === NodeType.LITERAL) {
+        return node.test.value ? node.consequent : node.alternate;
     }
     return node;
 }

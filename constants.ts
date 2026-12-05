@@ -25,8 +25,13 @@ export const KEYWORD_SET = new Set(Object.values(KEYWORDS));
 
 export const LITERAL_KEYWORDS = new Set([KEYWORDS.VERUM, KEYWORDS.FALSUM, KEYWORDS.NIHIL]);
 
-export const MULTI_OPERATORS = ['==', '!=', '<=', '>=', '&&', '||', '+=', '-=', '*=', '/=', '=>', '->'] as const;
-export const SINGLE_OPERATORS = '+-*/%<>!|=&' as const;
+export const MULTI_OPERATORS = ['==', '!=', '<=', '>=', '&&', '||', '+=', '-=', '*=', '/=', '%=', '=>'] as const;
+export const SINGLE_OPERATORS = '+-*/%<>!|=&?' as const;
+
+/** Операторы присваивания: = и составные (x += 1 ≡ x = x + 1). */
+export const ASSIGN_OPERATORS: ReadonlySet<string> = new Set(['=', '+=', '-=', '*=', '/=', '%=']);
+export const ARROW = '=>' as const;
+export const QUESTION = '?' as const;
 export const PUNCTUATION = '(){}[];,.:' as const;
 
 export const WHITESPACE = ' \t\r\n' as const;

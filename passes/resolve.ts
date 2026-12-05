@@ -118,14 +118,15 @@ class Resolver {
         this.loopDepth--;
     }
 
-    /** Тело функции: новая область, свой счётчик циклов. */
-    private functionBody(params: string[], body: BlockNode, scope: Scope, loc: SourceLoc | undefined): void {
+    /** Тело функции (блок или выражение лямбды): новая область, свой счётчик циклов. */
+    private functionBody(params: string[], body: ASTNode, scope: Scope, loc: SourceLoc | undefined): void {
         const fnScope = new Scope(scope, scope.functionDepth + 1);
         for (const param of params) this.declare(fnScope, param, 'param', loc);
         const outerLoops = this.loopDepth;
         this.loopDepth = 0;
         // параметры и тело — одна область: `functio f(a) { varia a = 1 }` — повторное объявление
-        this.statements(body.body, fnScope);
+        if (body.type === NodeType.BLOCK) this.statements(body.body, fnScope);
+        else this.expression(body, fnScope);
         this.loopDepth = outerLoops;
     }
 
@@ -208,6 +209,16 @@ class Resolver {
                 else this.expression(node.left, scope);
                 this.expression(node.right, scope);
                 return;
+            case NodeType.FUNCTION_EXPR: {
+                // имя functio-выражения видно только внутри него самого
+                let outer = scope;
+                if (node.name) {
+                    outer = new Scope(scope, scope.functionDepth);
+                    this.declare(outer, node.name, 'functio', node.loc);
+                }
+                this.functionBody(node.params, node.body, outer, node.loc);
+                return;
+            }
             case NodeType.MEMBER_EXPR:
                 this.expression(node.object, scope);
                 // o.prop — имя свойства, а не переменная

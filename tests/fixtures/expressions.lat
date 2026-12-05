@@ -1,0 +1,43 @@
+// +=, тернарный оператор, functio-выражения, лямбды, ключевые слова как имена свойств
+varia n = 10
+n += 5
+n -= 3
+n *= 2
+n /= 4
+n %= 4
+scribe("n", n)
+varia s = "a"
+s += "b"
+scribe(s)
+
+functio signum(x) { reddo x > 0 ? "+" : x < 0 ? "-" : "0" }
+scribe(signum(3), signum(-3), signum(0))
+scribe(verum ? 1 : 2, (falsum || nihil) ? "x" : "y")
+
+constans duplex = x => x * 2
+constans adde = (a, b) => a + b
+constans nihilArgs = () => "vacuum"
+constans cum = (a) => {
+  varia r = a
+  r += 1
+  reddo r
+}
+scribe(duplex(4), adde(1, 2), nihilArgs(), cum(9))
+
+constans numeri = crea Series(1, 2, 3, 4)
+scribe(numeri.map(x => x * x).filter(x => x % 2 == 0).join(","))
+scribe(numeri.reduce((acc, x) => acc + x, 0))
+
+constans factor = functio fact(k) { reddo k <= 1 ? 1 : k * fact(k - 1) }
+scribe(factor(5))
+scribe(functio (a) { reddo a + 1 }(1))
+functio () { scribe("statim") }()
+
+constans res = crea Res(si : 1, ex : 2)
+res.ex += 10
+scribe(res.si, res.ex)
+
+constans facit = (k) => crea Res(valor : k)
+scribe(facit(7).valor)
+constans curry = a => b => a + b
+scribe(curry(1)(2))

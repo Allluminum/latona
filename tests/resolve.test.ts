@@ -105,3 +105,21 @@ test('переменная pro-ex и параметр cape видны тольк
     assert.deepEqual(diagnostics('pro (x ex crea Series(1)) { scribe(x) }\nscribe(x)'), ["2:8 Неизвестное имя 'x'"]);
     assert.deepEqual(diagnostics('conare { iace 1 } cape (e) { scribe(e) }\nscribe(e)'), ["2:8 Неизвестное имя 'e'"]);
 });
+
+test('составное присваивание: константы и необъявленные имена', () => {
+    assert.deepEqual(diagnostics('constans c = 1\nc += 1\nu += 1'), [
+        "2:1 Нельзя присвоить значение 'c': это константа",
+        "3:1 Присваивание необъявленному имени 'u': объяви его через varia",
+    ]);
+});
+
+test('лямбды и functio-выражения: параметры и имя видны только внутри', () => {
+    assert.deepEqual(diagnostics('constans f = (a, b) => a + b\nscribe(a)'), ["2:8 Неизвестное имя 'a'"]);
+    assert.deepEqual(diagnostics('constans f = functio g() { reddo g }\nscribe(g)'), ["2:8 Неизвестное имя 'g'"]);
+    assert.deepEqual(diagnostics('constans f = x => { reddo x }'), []);
+    assert.deepEqual(diagnostics('constans f = (a, a) => a'), ["1:14 'a' уже объявлено в этой области"]);
+});
+
+test('лямбда может ссылаться на константу, которой её присваивают (вызов будет позже)', () => {
+    assert.deepEqual(diagnostics('constans fib = n => n < 2 ? n : fib(n - 1) + fib(n - 2)\nscribe(fib(10))'), []);
+});
