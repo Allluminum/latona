@@ -18,7 +18,7 @@
 - Тестирование — в первую очередь end-to-end через compile + запуск сгенерированного .js: `npm test` (node:test). Новая фича — пара `tests/fixtures/<имя>.lat` + `.out` (ожидаемый stdout), ошибки — в `tests/errors.test.ts` / `tests/resolve.test.ts`. Добавляй примеры в `examples/` при необходимости (особенно для новых фич): все примеры автоматически компилируются и запускаются в `tests/examples.test.ts`.
 - Типы AST — в `ast.ts`, у каждого узла `loc` (позиция для диагностики). Структуру узлов знает только `passes/visit.ts` (`children`/`mapChildren`): новый тип узла добавляется туда, проходы строятся поверх.
 - Ошибки в программе пользователя — только `CompileError` (diagnostics.ts) с позицией, не голый `Error`. Голый `Error` — для внутренних ошибок компилятора.
-- Конвейер: Parser → [hoisting] → resolve (семантические проверки) → CodeGenerator (см. compiler.ts).
+- Конвейер: Parser → [hoisting] → resolve (имена) → typecheck (типы, по дереву ДО хоистинга) → CodeGenerator (см. compiler.ts).
 
 ## Хоистинг (уже реализованная фича)
 - Полноценный в стиле `var`:
@@ -96,3 +96,19 @@
 - `==` / `!=` компилируются в `===` / `!==` (сравнение в Latona строгое).
 - Ключевые слова допустимы как имена свойств (`o.ex`, `crea Res(si : 1)`), кроме verum/falsum/nihil.
 - Пример всего вместе: examples/lingua.lat (→ dist/lingua.js).
+
+## Классы (genus) — core
+- `genus A [ex B] { initium(...) { } methodus(...) { } }` → `class A extends B { constructor ... }`; `ipse` → this, `superior(...)`/`superior.m()` → super.
+- `crea X(...)` для любого имени, кроме Res/Series → `new X(...)` (NewExpression); `x est X` → instanceof.
+- resolve: ipse только в методах и лямбдах внутри них (functio сбрасывает контекст), superior только в наследнике, superior(...) только в initium, initium наследника обязан вызвать superior(...).
+
+## Сопоставление с образцом (elige) — core
+- Образцы (PatternNode): литерал, `_`, имя, `Res(k : p, k2)`, `Series(a, ...r)`, `Genus(k : p)`, альтернативы `p | q`; условие `si`.
+- Выражение → стрелочная IIFE (без подходящей ветки — throw); инструкция → блок с меткой `elige$N` и if (reddo/frange работают как обычно).
+- `isIrrefutable` (ast.ts) общий для resolve (недостижимые ветки) и codegen (нужен ли throw).
+
+## Типы — core, постепенные
+- Аннотации (TypeNode, Param.type, returnType, DeclarationNode.typeAnnotation) необязательны и стираются в codegen.
+- Модель — passes/types.ts (Type, assignable, union, overlaps), проверка — passes/typecheck.ts. Неизвестное = Quodvis (any), поэтому код без аннотаций не должен давать ложных ошибок — это проверяет тест «типичный код без аннотаций».
+- Новая конструкция языка → добавить её в typecheck.expr/statement (иначе она получит Quodvis через default).
+- Пример: examples/figurae.lat.

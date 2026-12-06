@@ -24,7 +24,8 @@ scribe("longitudines: ${homines.map(h => h ? h.length : 0).join(", ")}")
   → Parser           parser.ts           рекурсивный спуск → AST (ast.ts), у каждого узла loc
   → [хоистинг]       passes/hoisting.ts  только с --hoist
   → resolve          passes/resolve.ts   области видимости и имена, собирает все ошибки сразу
-  → CodeGenerator    codegen.ts          JS со скобками по приоритетам операторов
+  → typecheck        passes/typecheck.ts постепенная проверка типов (модель — passes/types.ts)
+  → CodeGenerator    codegen.ts          JS со скобками по приоритетам операторов; типы стираются
 ```
 
 - `passes/visit.ts` — единственное место, которое знает структуру узлов (`children`, `mapChildren`,
@@ -35,7 +36,7 @@ scribe("longitudines: ${homines.map(h => h ? h.length : 0).join(", ")}")
 
 ## Язык
 
-Полный обзор на одной программе — `examples/lingua.lat`.
+Обзор на двух программах: `examples/lingua.lat` (основы), `examples/figurae.lat` (genus, elige, типы).
 
 | Latona | JavaScript |
 |---|---|
@@ -55,6 +56,10 @@ scribe("longitudines: ${homines.map(h => h ? h.length : 0).join(", ")}")
 | `crea Res(name : "x", "k" + 1 : v)` | `{ name: "x", ["k" + 1]: v }` |
 | `crea Series(1, 2, 3)` | `[1, 2, 3]` |
 | `o.prop`, `o["key"]`, `o.meth()`, `a[0]` | то же (ключевые слова тоже годятся как имена свойств: `o.ex`) |
+| `genus Canis ex Animal { initium(n) { superior(n) } latra() { reddo ipse.n } }` | `class … extends …`, `constructor`, `super`, `this` |
+| `crea Canis("Rex")`, `crea Map()` | `new Canis("Rex")`, `new Map()` |
+| `x est Canis` | `x instanceof Canis` |
+| `elige (x) { casus … => … }` | сопоставление с образцом (см. ниже) |
 
 Операторы, от слабых к сильным:
 
@@ -65,7 +70,7 @@ scribe("longitudines: ${homines.map(h => h ? h.length : 0).join(", ")}")
 | `\|\|` | |
 | `&&` | |
 | `==` `!=` | **строгие**: компилируются в `===` / `!==` |
-| `<` `>` `<=` `>=` | |
+| `<` `>` `<=` `>=` `est` | |
 | `+` `-` | |
 | `*` `/` `%` | |
 | `-x`, `!x` | унарные |
@@ -76,6 +81,72 @@ scribe("longitudines: ${homines.map(h => h ? h.length : 0).join(", ")}")
   - Перенос строки внутри строки запрещён.
 - `;` необязательна. Комментарии `//` и `/* */`.
 - Встроенные объекты JS (`Math`, `JSON`, `Number`, …) доступны без объявления; методы массивов и строк — как в JS.
+
+## Сопоставление с образцом: `elige`
+
+```
+elige (valor) {
+  casus 0 | 1 => "parvum"                        // литералы, альтернативы
+  casus -1 => "minus unum"
+  casus Canis(nomen : n) => "canis ${n}"          // genus: instanceof + свойства
+  casus Res(x, y : 0) => "in axe, x = ${x}"       // объект; x ≡ x : x
+  casus Series() => "vacua"
+  casus Series(primus, ...reliqua) => primus      // массив, остаток — Series
+  casus n si n < 0 => "negativum"                 // связывание + условие
+  casus _ => "aliud"
+}
+```
+
+- **В позиции выражения** ветки — выражения. Если ни один образец не подошёл, бросается `Error`. Компилируется в стрелочную IIFE, поэтому `ipse` внутри работает.
+- **Отдельной инструкцией** ветки могут быть блоками `{ … }`. Компилируется в блок с меткой и `if`, поэтому `reddo`, `frange` и `perge` внутри веток относятся к внешней функции и циклу.
+- **Ветка с ложным условием `si`** передаёт ход следующей ветке.
+- **Компилятор сообщает:**
+  - о ветке после `casus _` — она недостижима;
+  - о связывании имён внутри `|`;
+  - об образце, который не может совпасть по типу (`casus "a"` для `Numerus`).
+
+## Типы
+
+Типизация постепенная: аннотации необязательны, при генерации JS они стираются.
+
+```
+functio media(notae: Series<Numerus>): Numerus { … }
+varia forsitan: Textus | Nihil = nihil
+constans f: Functio(Numerus): Numerus = x => x * 2
+functio distantia(a: Punctum, b: Punctum): Numerus { … }    // genus — тоже тип
+```
+
+**Типы:**
+- `Numerus`, `Textus`, `Logicum`, `Nihil`;
+- `Quodvis` (что угодно);
+- `Res` (объект), `Series<T>`;
+- `Functio` и `Functio(A, B): R`;
+- имена `genus`;
+- объединения `A | B`.
+
+**Вывод типов:**
+- **Переменная** получает тип инициализатора (`varia x = nihil` — исключение: тип не фиксируется).
+- **Функция** получает тип результата по своим `reddo`, лениво — поэтому её можно вызвать до объявления.
+- **`crea Res(a : 1)`** имеет тип с известными полями.
+- **Поля `genus`** — это всё, что присваивается через `ipse.x = …`.
+- **Лямбда** берёт типы параметров из ожидаемого типа (`applica(x => x * 2, 3)`).
+- **Неизвестное** (значения из JS, параметры без аннотаций) имеет тип `Quodvis` и совместимо со всем.
+
+**Проверяется:**
+- присваивания;
+- аргументы (количество и типы);
+- `reddo`, а также отсутствие `reddo` при объявленном типе результата;
+- операторы (`"a" - 1`, `verum + 1`);
+- заведомо ложные `==`;
+- свойства объектов и `genus`;
+- индексы `Series`;
+- `pro … ex` по не-коллекции;
+- образцы `elige`.
+
+**Сужение:**
+- в ветке `si (x != nihil)` у `x` нет `Nihil`;
+- в `si (x est Canis)` `x` имеет тип `Canis`;
+- то же в `dum`, `c ? a : b` и в правой части `&&` / `||`.
 
 ## Ошибки
 
@@ -95,6 +166,8 @@ scribe("longitudines: ${homines.map(h => h ? h.length : 0).join(", ")}")
 - присваивание константе, функции или необъявленному имени;
 - повторные объявления;
 - `reddo` вне функции, `frange`/`perge` вне цикла;
+- `ipse` вне методов, `superior` вне наследника, `initium` наследника без `superior(…)`;
+- недостижимые ветки `elige`;
 - имена, зарезервированные в JS.
 
 ## Хоистинг (`--hoist`)
@@ -125,6 +198,7 @@ npm run typecheck  # tsc --noEmit
 
 - `tests/fixtures/*.lat` + `*.out` — golden-тесты: файл компилируется, исполняется в `node:vm`, и stdout сравнивается с `.out`. Директива `// @hoist` в первой строке включает хоистинг. Новый тест — это просто новая пара файлов.
 - `tests/errors.test.ts` — синтаксические ошибки и их позиции, формат диагностики.
-- `tests/resolve.test.ts` — семантические ошибки.
+- `tests/resolve.test.ts` — ошибки имён и областей видимости.
+- `tests/typecheck.test.ts` — ошибки типов, сужение, отсутствие ложных срабатываний на коде без аннотаций.
 - `tests/constantFolder.test.ts` — свёртка не меняет поведение программы.
 - `tests/examples.test.ts` — все `examples/*.lat` компилируются и выполняются.

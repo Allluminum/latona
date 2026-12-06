@@ -1,0 +1,80 @@
+// Классы, сопоставление с образцом и типы вместе: геометрические фигуры.
+//   npx tsx compile.ts examples/figurae.lat dist/figurae.js
+//   node dist/figurae.js
+//
+// Попробуй сломать типы — компилятор остановит:
+//   crea Circulus("magnus")         → Аргумент 1 для crea Circulus: ожидается Numerus, а передан Textus
+//   constans s: Textus = area(c)    → 's' объявлена как Textus, а значение — Numerus
+
+genus Figura {
+  initium(nomen: Textus) { ipse.nomen = nomen }
+  describe(): Textus { reddo "${ipse.nomen} (area ${area(ipse).toFixed(2)})" }
+}
+
+genus Circulus ex Figura {
+  initium(r: Numerus) {
+    superior("circulus")
+    ipse.r = r
+  }
+}
+
+genus Rectangulum ex Figura {
+  initium(a: Numerus, b: Numerus) {
+    superior(a == b ? "quadratum" : "rectangulum")
+    ipse.a = a
+    ipse.b = b
+  }
+}
+
+genus Triangulum ex Figura {
+  initium(latera: Series<Numerus>) {
+    superior("triangulum")
+    ipse.latera = latera
+  }
+}
+
+// elige по genus: образец проверяет класс и достаёт поля
+functio area(f: Figura): Numerus {
+  reddo elige (f) {
+    casus Circulus(r) => Math.PI * r * r
+    casus Rectangulum(a, b) => a * b
+    casus Triangulum(latera : Series(x, y, z)) => heron(x, y, z)
+    casus _ => 0
+  }
+}
+
+functio heron(a: Numerus, b: Numerus, c: Numerus): Numerus {
+  constans p = (a + b + c) / 2
+  reddo Math.sqrt(p * (p - a) * (p - b) * (p - c))
+}
+
+constans figurae: Series<Figura> = crea Series(
+  crea Circulus(1),
+  crea Rectangulum(2, 3),
+  crea Rectangulum(2, 2),
+  crea Triangulum(crea Series(3, 4, 5))
+)
+
+pro (f ex figurae) { scribe(f.describe()) }
+
+// сужение: после est у f доступны поля Circulus
+functio radius(f: Figura): Numerus | Nihil {
+  si (f est Circulus) { reddo f.r }
+  reddo nihil
+}
+constans radii = figurae.map(radius).filter(r => r != nihil)
+scribe("radii: ${radii.join(", ")}")
+
+constans summa = figurae.reduce((acc, f) => acc + area(f), 0)
+scribe("summa arearum: ${summa.toFixed(2)}")
+
+// elige по значению с условиями
+functio magnitudo(x: Numerus): Textus {
+  reddo elige (x) {
+    casus 0 => "nulla"
+    casus n si n < 5 => "parva"
+    casus n si n < 10 => "media"
+    casus _ => "magna"
+  }
+}
+pro (f ex figurae) { scribe("${f.nomen}: ${magnitudo(area(f))}") }
