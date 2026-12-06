@@ -2,7 +2,7 @@
 // Выражения печатаются с учётом приоритетов: скобки ставятся только там, где они нужны.
 import {
     NodeType, type ASTNode, type BlockNode, type ClassDeclNode, type CreateExpressionNode, type DeclarationNode,
-    type LiteralNode, type MatchCase, type MatchNode, type PatternNode, isIrrefutable
+    type LiteralNode, type MatchCase, type MatchNode, type PatternNode, type Param, isIrrefutable
 } from './ast.js';
 import * as C from './constants.js';
 
@@ -75,7 +75,7 @@ export class CodeGenerator {
             case NodeType.DECLARATION:
                 return this.declaration(node) + ';';
             case NodeType.FUNCTION_DECL:
-                return `function ${node.name}(${node.params.join(', ')}) ${this.block(node.body)}`;
+                return `function ${node.name}(${paramList(node.params)}) ${this.block(node.body)}`;
             case NodeType.IF_STATEMENT: {
                 const head = `if (${this.expr(node.condition)}) ${this.block(node.thenBranch)}`;
                 if (!node.elseBranch) return head;
@@ -141,7 +141,7 @@ export class CodeGenerator {
         this.depth++;
         const methods = node.methods.map(m => {
             const name = m.name === C.CONSTRUCTOR_NAME ? 'constructor' : m.name;
-            return `${this.pad()}${name}(${m.params.join(', ')}) ${this.block(m.body)}`;
+            return `${this.pad()}${name}(${paramList(m.params)}) ${this.block(m.body)}`;
         });
         this.depth--;
         return `${head} {\n${methods.join('\n\n')}\n${this.pad()}}`;
@@ -305,7 +305,7 @@ export class CodeGenerator {
             }
 
             case NodeType.FUNCTION_EXPR: {
-                const params = node.params.join(', ');
+                const params = paramList(node.params);
                 if (!node.arrow) {
                     if (node.body.type !== NodeType.BLOCK) throw new Error('Внутренняя ошибка: у functio-выражения тело должно быть блоком');
                     return [`function ${node.name ?? ''}(${params}) ${this.block(node.body)}`, PREC.PRIMARY];
@@ -381,6 +381,11 @@ export class CodeGenerator {
         }
         return `[${this.expr(key, PREC.ASSIGN)}]`;
     }
+}
+
+/** Типы параметров стираются. */
+function paramList(params: Param[]): string {
+    return params.map(p => p.name).join(', ');
 }
 
 function merge(target: CompiledPattern, source: CompiledPattern): void {

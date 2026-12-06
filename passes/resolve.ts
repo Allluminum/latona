@@ -12,7 +12,7 @@
 //
 // Проход только читает AST и возвращает список диагностик; запускается после хоистинга,
 // поэтому видит тот порядок объявлений, который попадёт в JS.
-import { NodeType, type ASTNode, type BlockNode, type ClassDeclNode, type MatchNode, type PatternNode, isIrrefutable } from '../ast.js';
+import { NodeType, type ASTNode, type BlockNode, type ClassDeclNode, type MatchNode, type PatternNode, type Param, isIrrefutable } from '../ast.js';
 import type { Diagnostic, SourceLoc } from '../diagnostics.js';
 import { children, some } from './visit.js';
 import * as C from '../constants.js';
@@ -138,10 +138,10 @@ class Resolver {
      * Тело функции (блок или выражение лямбды): новая область, свой счётчик циклов.
      * classContext: для метода — его контекст, для лямбды — 'inherit' (this лексический), для functio — null.
      */
-    private functionBody(params: string[], body: ASTNode, scope: Scope, loc: SourceLoc | undefined,
+    private functionBody(params: Param[], body: ASTNode, scope: Scope, loc: SourceLoc | undefined,
                          classContext: ClassContext | null | 'inherit' = null): void {
         const fnScope = new Scope(scope, scope.functionDepth + 1);
-        for (const param of params) this.declare(fnScope, param, 'param', loc);
+        for (const param of params) this.declare(fnScope, param.name, 'param', param.loc ?? loc);
         const outerLoops = this.loopDepth;
         const outerClass = this.classContext;
         this.loopDepth = 0;

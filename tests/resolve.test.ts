@@ -57,7 +57,7 @@ test('затенение во вложенном блоке разрешено',
 
 test('повторное объявление', () => {
     assert.deepEqual(diagnostics('varia x = 1\nconstans x = 2'), ["2:10 'x' уже объявлено в этой области"]);
-    assert.deepEqual(diagnostics('functio f(a, a) { reddo a }'), ["1:9 'a' уже объявлено в этой области"]);
+    assert.deepEqual(diagnostics('functio f(a, a) { reddo a }'), ["1:14 'a' уже объявлено в этой области"]);
     assert.deepEqual(diagnostics('functio f(a) { varia a = 1\nreddo a }'), ["1:22 'a' уже объявлено в этой области"]);
 });
 
@@ -117,7 +117,7 @@ test('лямбды и functio-выражения: параметры и имя �
     assert.deepEqual(diagnostics('constans f = (a, b) => a + b\nscribe(a)'), ["2:8 Неизвестное имя 'a'"]);
     assert.deepEqual(diagnostics('constans f = functio g() { reddo g }\nscribe(g)'), ["2:8 Неизвестное имя 'g'"]);
     assert.deepEqual(diagnostics('constans f = x => { reddo x }'), []);
-    assert.deepEqual(diagnostics('constans f = (a, a) => a'), ["1:14 'a' уже объявлено в этой области"]);
+    assert.deepEqual(diagnostics('constans f = (a, a) => a'), ["1:18 'a' уже объявлено в этой области"]);
 });
 
 test('лямбда может ссылаться на константу, которой её присваивают (вызов будет позже)', () => {

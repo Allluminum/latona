@@ -40,10 +40,24 @@ interface NodeBase {
     loc?: SourceLoc;
 }
 
+/**
+ * Аннотация типа (стирается при генерации JS, используется passes/typecheck.ts):
+ *   Numerus, Textus, Logicum, Nihil, Quodvis, Res, Functio, имя genus — 'name';
+ *   Series<T> — 'series';  Functio(A, B): R — 'function';  A | B — 'union'.
+ */
+export type TypeNode =
+    | { kind: 'name'; name: string; loc?: SourceLoc }
+    | { kind: 'series'; element: TypeNode; loc?: SourceLoc }
+    | { kind: 'function'; params: TypeNode[]; returns: TypeNode | null; loc?: SourceLoc }
+    | { kind: 'union'; types: TypeNode[]; loc?: SourceLoc };
+
+/** Параметр функции, лямбды или метода; type — необязательная аннотация. */
+export interface Param { name: string; type: TypeNode | null; loc?: SourceLoc; }
+
 export interface ProgramNode extends NodeBase { type: NodeType.PROGRAM; body: ASTNode[]; }
 /** kind — 'varia' | 'constans'. Без initializer — только после хоистинга (`let name;`). */
-export interface DeclarationNode extends NodeBase { type: NodeType.DECLARATION; kind: string; name: string; initializer?: ASTNode; }
-export interface FunctionDeclNode extends NodeBase { type: NodeType.FUNCTION_DECL; name: string; params: string[]; body: BlockNode; }
+export interface DeclarationNode extends NodeBase { type: NodeType.DECLARATION; kind: string; name: string; initializer?: ASTNode; typeAnnotation?: TypeNode | null; }
+export interface FunctionDeclNode extends NodeBase { type: NodeType.FUNCTION_DECL; name: string; params: Param[]; returnType: TypeNode | null; body: BlockNode; }
 /** elseBranch — IfStatement для цепочки `alias si (...)`. */
 export interface IfStatementNode extends NodeBase { type: NodeType.IF_STATEMENT; condition: ASTNode; thenBranch: BlockNode; elseBranch: BlockNode | IfStatementNode | null; }
 export interface WhileStatementNode extends NodeBase { type: NodeType.WHILE_STATEMENT; condition: ASTNode; body: BlockNode; }
@@ -74,7 +88,7 @@ export interface ConditionalExprNode extends NodeBase { type: NodeType.CONDITION
  *   functio [имя](a, b) { ... }  → arrow = false, body — блок;
  *   (a, b) => выражение | { ... } → arrow = true, body — выражение или блок.
  */
-export interface FunctionExprNode extends NodeBase { type: NodeType.FUNCTION_EXPR; name: string | null; params: string[]; body: ASTNode; arrow: boolean; }
+export interface FunctionExprNode extends NodeBase { type: NodeType.FUNCTION_EXPR; name: string | null; params: Param[]; returnType: TypeNode | null; body: ASTNode; arrow: boolean; }
 /** callee — любое выражение: f(), o.meth(), o["meth"](), f()() */
 export interface CallExprNode extends NodeBase { type: NodeType.CALL_EXPR; callee: ASTNode; arguments: ASTNode[]; }
 export interface IdentifierNode extends NodeBase { type: NodeType.IDENTIFIER; name: string; }
@@ -87,7 +101,7 @@ export interface LiteralNode extends NodeBase { type: NodeType.LITERAL; value: L
 export interface TemplateLiteralNode extends NodeBase { type: NodeType.TEMPLATE_LITERAL; quasis: string[]; expressions: ASTNode[]; }
 
 /** Метод genus; метод с именем initium — конструктор. */
-export interface MethodNode { name: string; params: string[]; body: BlockNode; loc?: SourceLoc; }
+export interface MethodNode { name: string; params: Param[]; returnType: TypeNode | null; body: BlockNode; loc?: SourceLoc; }
 /** genus Canis ex Animal { initium(n) { ... } latra() { ... } } */
 export interface ClassDeclNode extends NodeBase { type: NodeType.CLASS_DECL; name: string; superClass: IdentifierNode | null; methods: MethodNode[]; }
 /** crea Canis(args) → new Canis(args) (Res и Series — отдельные узлы CreateExpression). */

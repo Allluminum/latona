@@ -81,3 +81,11 @@ export const CLOSE_BRACKET = ']' as const;
 /** Встроенные «классы» для crea. */
 export const CLASS_RES = 'Res' as const;       // лат. «вещь» → объект
 export const CLASS_SERIES = 'Series' as const; // лат. «ряд» → массив
+
+/** Встроенные типы для аннотаций (Series<T> и имена genus — тоже типы). */
+export const TYPE_NUMERUS = 'Numerus';  // число
+export const TYPE_TEXTUS = 'Textus';    // строка
+export const TYPE_LOGICUM = 'Logicum';  // verum / falsum
+export const TYPE_NIHIL = 'Nihil';      // nihil
+export const TYPE_QUODVIS = 'Quodvis';  // «что угодно» — проверки отключены
+export const TYPE_FUNCTIO = 'Functio';  // любая функция; Functio(A, B): R — с сигнатурой

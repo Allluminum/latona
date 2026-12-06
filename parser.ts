@@ -6,7 +6,7 @@ import {
     type FunctionDeclNode, type IfStatementNode, type WhileStatementNode, type ForStatementNode,
     type ReturnStatementNode, type CreateExpressionNode, type ForOfStatementNode, type TryStatementNode, type FunctionExprNode,
     type TemplateLiteralNode, type ClassDeclNode, type MethodNode, type NewExprNode, type MatchNode, type MatchCase,
-    type PatternNode, type Property, type LiteralValue
+    type PatternNode, type Param, type TypeNode, type Property, type LiteralValue
 } from './ast.js';
 import * as C from './constants.js';
 
@@ -170,21 +170,23 @@ export class Parser {
     private parseDeclaration(inForHeader = false): DeclarationNode {
         const kindToken = this.advance();
         const nameToken = this.expect(TokenType.IDENTIFIER);
+        const typeAnnotation = this.parseOptionalTypeAnnotation();
         if (!this.match(TokenType.OPERATOR, C.ASSIGN)) {
             throw this.error(`Объявление '${nameToken.value}' должно иметь инициализатор: ${kindToken.value} ${nameToken.value} = ...`);
         }
         const initializer = this.parseExpression();
         if (inForHeader) this.expect(TokenType.PUNCTUATION, C.SEMICOLON);
         else this.optionalSemicolon();
-        return { type: NodeType.DECLARATION, kind: kindToken.value, name: nameToken.value, initializer, loc: locOf(nameToken) };
+        return { type: NodeType.DECLARATION, kind: kindToken.value, name: nameToken.value, initializer, typeAnnotation, loc: locOf(nameToken) };
     }
 
     private parseFunctionDeclaration(): FunctionDeclNode {
         this.expect(TokenType.KEYWORD, C.KEYWORDS.FUNCTIO);
         const nameToken = this.expect(TokenType.IDENTIFIER);
         const params = this.parseParams();
+        const returnType = this.parseOptionalTypeAnnotation();
         const body = this.parseBlock();
-        return { type: NodeType.FUNCTION_DECL, name: nameToken.value, params, body, loc: locOf(nameToken) };
+        return { type: NodeType.FUNCTION_DECL, name: nameToken.value, params, returnType, body, loc: locOf(nameToken) };
     }
 
     /** genus Nomen [ex Parens] { methodus(a) { ... } ... } */
@@ -206,8 +208,9 @@ export class Parser {
             }
             const methodName = this.advance();
             const params = this.parseParams();
+            const returnType = this.parseOptionalTypeAnnotation();
             const body = this.parseBlock();
-            methods.push({ name: methodName.value, params, body, loc: locOf(methodName) });
+            methods.push({ name: methodName.value, params, returnType, body, loc: locOf(methodName) });
         }
         this.advance();
         return { type: NodeType.CLASS_DECL, name: nameToken.value, superClass, methods, loc: locOf(nameToken) };
@@ -326,10 +329,58 @@ export class Parser {
             && b.line === a.line && b.col === a.col + 1 && c.line === a.line && c.col === a.col + 2;
     }
 
-    /** (a, b, c) */
-    private parseParams(): string[] {
+    /** (a, b: Numerus, c) */
+    private parseParams(): Param[] {
         this.expect(TokenType.PUNCTUATION, C.OPEN_PAREN);
-        return this.parseCommaList(() => this.expect(TokenType.IDENTIFIER).value);
+        return this.parseCommaList(() => {
+            const nameToken = this.expect(TokenType.IDENTIFIER);
+            return this.paramFrom(nameToken, this.parseOptionalTypeAnnotation());
+        });
+    }
+
+    private paramFrom(token: Token, type: TypeNode | null): Param {
+        return { name: token.value, type, loc: locOf(token) };
+    }
+
+    // ---------- типы ----------
+
+    /** `: Тип` после имени или списка параметров (необязательно). */
+    private parseOptionalTypeAnnotation(): TypeNode | null {
+        return this.match(TokenType.PUNCTUATION, C.COLON) ? this.parseType() : null;
+    }
+
+    /** Тип ('|' Тип)* */
+    private parseType(): TypeNode {
+        const first = this.parsePrimaryType();
+        if (!this.check(TokenType.OPERATOR, '|')) return first;
+        const types = [first];
+        while (this.match(TokenType.OPERATOR, '|')) types.push(this.parsePrimaryType());
+        return { kind: 'union', types, loc: first.loc };
+    }
+
+    /** Имя | Series<Тип> | Functio(Тип, ...): Тип | (Тип) */
+    private parsePrimaryType(): TypeNode {
+        if (this.match(TokenType.PUNCTUATION, C.OPEN_PAREN)) {
+            const inner = this.parseType();
+            this.expect(TokenType.PUNCTUATION, C.CLOSE_PAREN);
+            return inner;
+        }
+        if (!this.check(TokenType.IDENTIFIER)) {
+            throw this.error(`Ожидался тип (Numerus, Textus, Logicum, Nihil, Quodvis, Res, Series<…>, Functio(…), имя genus), а встретилось ${this.describe(this.currentToken)}`);
+        }
+        const nameToken = this.advance();
+        const loc = locOf(nameToken);
+        if (nameToken.value === C.CLASS_SERIES && this.match(TokenType.OPERATOR, '<')) {
+            const element = this.parseType();
+            this.expect(TokenType.OPERATOR, '>');
+            return { kind: 'series', element, loc };
+        }
+        if (nameToken.value === C.TYPE_FUNCTIO && this.match(TokenType.PUNCTUATION, C.OPEN_PAREN)) {
+            const params = this.parseCommaList(() => this.parseType());
+            const returns = this.parseOptionalTypeAnnotation();
+            return { kind: 'function', params, returns, loc };
+        }
+        return { kind: 'name', name: nameToken.value, loc };
     }
 
     private parseParenCondition(): ASTNode {
@@ -482,10 +533,10 @@ export class Parser {
     /** x => выражение, (a, b) => выражение, (a) => { инструкции } */
     private parseArrow(): FunctionExprNode {
         const loc = locOf(this.currentToken);
-        const params = this.check(TokenType.IDENTIFIER) ? [this.advance().value] : this.parseParams();
+        const params = this.check(TokenType.IDENTIFIER) ? [this.paramFrom(this.advance(), null)] : this.parseParams();
         this.expect(TokenType.OPERATOR, C.ARROW);
         const body = this.checkPunct(C.OPEN_BRACE) ? this.parseBlock() : this.parseAssignment();
-        return { type: NodeType.FUNCTION_EXPR, name: null, params, body, arrow: true, loc };
+        return { type: NodeType.FUNCTION_EXPR, name: null, params, returnType: null, body, arrow: true, loc };
     }
 
     /** functio [имя](a, b) { ... } в позиции выражения; имя видно только внутри (для рекурсии). */
@@ -493,8 +544,9 @@ export class Parser {
         const loc = locOf(this.expect(TokenType.KEYWORD, C.KEYWORDS.FUNCTIO));
         const name = this.check(TokenType.IDENTIFIER) ? this.advance().value : null;
         const params = this.parseParams();
+        const returnType = this.parseOptionalTypeAnnotation();
         const body = this.parseBlock();
-        return { type: NodeType.FUNCTION_EXPR, name, params, body, arrow: false, loc };
+        return { type: NodeType.FUNCTION_EXPR, name, params, returnType, body, arrow: false, loc };
     }
 
     private parseBinary(level: number): ASTNode {
