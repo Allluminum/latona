@@ -36,3 +36,12 @@ test('константные инициализаторы сворачивают
     // все, кроме 1 / 0 (деление на ноль не сворачиваем)
     assert.deepEqual(inits, [...Array(6).fill(NodeType.LITERAL), NodeType.BINARY_EXPR, NodeType.LITERAL, NodeType.LITERAL]);
 });
+
+test('свёртка включена в компиляцию: в JS попадают готовые значения', async () => {
+    const { compileSource } = await import('../compiler.js');
+    const js = compileSource('constans a = 1 + 2 * 3\nconstans s = "n = ${2 * 2}"\nconstans z = -0 * 1\nscribe(a, s, Object.is(z, -0))', { hoisting: false, debugTokens: false });
+    assert.match(js, /const a = 7;/);
+    assert.match(js, /const s = "n = 4";/);
+    assert.match(js, /const z = -0;/);
+    assert.equal(runJs(js), '7 n = 4 true\n');
+});

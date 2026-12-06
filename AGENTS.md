@@ -31,6 +31,7 @@
 
 ## Feature flags
 - Единственный флаг: `--hoist` (var-style hoisting).
+- Свёртка констант (passes/constantFolder.ts) — не флаг: включена всегда, т.к. меняет только вид JS, но не поведение (это проверяют golden-тесты и tests/constantFolder.test.ts).
 - Включается через CLI или `latona.config.json`.
 
 ## CLI и конфигурация

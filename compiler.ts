@@ -1,10 +1,11 @@
 // compiler.ts — программный API компилятора (без CLI, без файловой системы).
 //
-// Конвейер: Lexer → Parser → [хоистинг] → resolve (имена) → typecheck (типы) → CodeGenerator.
+// Конвейер: Lexer → Parser → [хоистинг] → resolve (имена) → typecheck (типы) → свёртка констант → CodeGenerator.
 import { Parser } from './parser.js';
 import { CodeGenerator } from './codegen.js';
 import { CompileError } from './diagnostics.js';
 import { applyHoisting } from './passes/hoisting.js';
+import { applyConstantFolding } from './passes/constantFolder.js';
 import { resolve } from './passes/resolve.js';
 import { typecheck } from './passes/typecheck.js';
 
@@ -28,5 +29,6 @@ export function compileSource(source: string, options: CompileOptions = { hoisti
     const typeErrors = typecheck(parsed);
     if (typeErrors.length > 0) throw new CompileError(typeErrors);
 
-    return new CodeGenerator().generate(ast);
+    // свёртка меняет только вид JS (1 + 2 * 3 → 7), не поведение — поэтому всегда, без флага
+    return new CodeGenerator().generate(applyConstantFolding(ast, true));
 }

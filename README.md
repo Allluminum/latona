@@ -25,12 +25,13 @@ scribe("longitudines: ${homines.map(h => h ? h.length : 0).join(", ")}")
   → [хоистинг]       passes/hoisting.ts  только с --hoist
   → resolve          passes/resolve.ts   области видимости и имена, собирает все ошибки сразу
   → typecheck        passes/typecheck.ts постепенная проверка типов (модель — passes/types.ts)
+  → свёртка констант passes/constantFolder.ts
   → CodeGenerator    codegen.ts          JS со скобками по приоритетам операторов; типы стираются
 ```
 
 - `passes/visit.ts` — единственное место, которое знает структуру узлов (`children`, `mapChildren`,
   `transformUp`, `some`); проходы строятся поверх него.
-- `passes/constantFolder.ts` — свёртка констант (`1 + 2 * 3 → 7`, `"${1 + 1}" → "2"`, `verum ? a : b → a`). Покрыта тестами, в CLI пока не подключена.
+- `passes/constantFolder.ts` — свёртка констант (`1 + 2 * 3 → 7`, `"${1 + 1}" → "2"`, `verum ? a : b → a`), включена всегда: меняет вид JS, но не поведение.
 - `compiler.ts` — программный API: `compileSource(source, { hoisting })`.
 - `compile.ts` — CLI.
 

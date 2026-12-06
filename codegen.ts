@@ -360,7 +360,8 @@ export class CodeGenerator {
         const v = node.value;
         if (v === null) return ['null', PREC.PRIMARY];
         if (typeof v === 'string') return [JSON.stringify(v), PREC.PRIMARY];
-        if (typeof v === 'number' && (v < 0 || Object.is(v, -0))) return [String(v), PREC.UNARY];
+        if (Object.is(v, -0)) return ['-0', PREC.UNARY]; // String(-0) === "0"
+        if (typeof v === 'number' && v < 0) return [String(v), PREC.UNARY];
         return [String(v), PREC.PRIMARY];
     }
 
