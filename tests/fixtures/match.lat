@@ -1,0 +1,54 @@
+// elige: литералы, альтернативы, связывание, условия, Res/Series/genus-образцы
+functio describe(x) {
+  reddo elige (x) {
+    casus 0 | 1 => "parvum"
+    casus -1 => "minus unum"
+    casus "salve" => "salutatio"
+    casus nihil => "nihil"
+    casus verum => "verum"
+    casus Series() => "series vacua"
+    casus Series(unus) => "unus: ${unus}"
+    casus Series(primus, ...reliqua) => "primus ${primus}, reliqua ${reliqua.length}"
+    casus Res(x : 0, y) => "in axe, y = ${y}"
+    casus Res(nomen : Res(praenomen : p)) => "praenomen ${p}"
+    casus n si n < 0 => "negativum ${n}"
+    casus _ => "aliud"
+  }
+}
+pro (v ex crea Series(0, 1, -1, "salve", nihil, verum, crea Series(), crea Series(7), crea Series(1, 2, 3),
+                      crea Res(x : 0, y : 5), crea Res(nomen : crea Res(praenomen : "Gaius")), -7, 42, falsum)) {
+  scribe(describe(v))
+}
+
+genus Figura {}
+genus Circulus ex Figura { initium(r) { superior(); ipse.r = r } }
+genus Quadratum ex Figura { initium(a) { superior(); ipse.a = a } }
+constans area = f => elige (f) {
+  casus Circulus(r) => 3 * r * r
+  casus Quadratum(a : latus) => latus * latus
+}
+scribe(area(crea Circulus(2)), area(crea Quadratum(3)))
+conare { area(crea Figura()) } cape (e) { scribe(e.message) }
+
+// инструкция: блоки, reddo и frange внутри веток, guard передаёт ход следующей ветке
+functio primusMagnus(lista) {
+  pro (x ex lista) {
+    elige (x) {
+      casus n si n > 10 => {
+        reddo "magnus: ${n}"
+      }
+      casus "stop" => { frange }
+      casus _ => scribe("praetereo ${x}")
+    }
+  }
+  reddo "nullus"
+}
+scribe(primusMagnus(crea Series(1, 20, 3)))
+scribe(primusMagnus(crea Series(2, "stop", 30)))
+
+// elige внутри elige, ipse внутри лямбды-выражения
+genus Contator {
+  initium() { ipse.n = 10 }
+  aestima(v) { reddo elige (v) { casus "n" => ipse.n, casus _ => elige (v) { casus 1 => "unus", casus _ => "?" } } }
+}
+scribe(crea Contator().aestima("n"), crea Contator().aestima(1), crea Contator().aestima(2))

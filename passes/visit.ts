@@ -50,6 +50,10 @@ export function children(node: ASTNode): ASTNode[] {
             return [...(node.superClass ? [node.superClass] : []), ...node.methods.map(m => m.body)];
         case NodeType.NEW_EXPR:
             return [node.callee, ...node.arguments];
+        case NodeType.MATCH_STATEMENT:
+        case NodeType.MATCH_EXPR:
+            // образцы — не выражения; имена классов в них проверяет resolve
+            return [node.subject, ...node.cases.flatMap(c => c.guard ? [c.guard, c.body] : [c.body])];
         case NodeType.THIS_EXPR:
         case NodeType.SUPER_EXPR:
             return [];
@@ -124,6 +128,13 @@ export function mapChildren<T extends ASTNode>(node: T, f: (child: ASTNode) => A
             return { ...n, methods: n.methods.map(m => ({ ...m, body: block(m.body) })) } as T;
         case NodeType.NEW_EXPR:
             return { ...n, arguments: n.arguments.map(f) } as T;
+        case NodeType.MATCH_STATEMENT:
+        case NodeType.MATCH_EXPR:
+            return {
+                ...n,
+                subject: f(n.subject),
+                cases: n.cases.map(c => ({ ...c, guard: c.guard && f(c.guard), body: f(c.body) }))
+            } as T;
         case NodeType.THIS_EXPR:
         case NodeType.SUPER_EXPR:
             return node;

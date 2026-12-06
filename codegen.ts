@@ -1,6 +1,9 @@
 // codegen.ts — AST → JavaScript.
 // Выражения печатаются с учётом приоритетов: скобки ставятся только там, где они нужны.
-import { NodeType, type ASTNode, type BlockNode, type ClassDeclNode, type CreateExpressionNode, type DeclarationNode, type LiteralNode } from './ast.js';
+import {
+    NodeType, type ASTNode, type BlockNode, type ClassDeclNode, type CreateExpressionNode, type DeclarationNode,
+    type LiteralNode, type MatchCase, type MatchNode, type PatternNode, isIrrefutable
+} from './ast.js';
 import * as C from './constants.js';
 
 /** Приоритеты операторов JS (чем больше, тем сильнее связывает). */
@@ -24,6 +27,11 @@ const BINARY_PREC: Readonly<Record<string, number>> = {
 /** Сравнение в Latona всегда строгое: == → ===, != → !== (без неявных приведений JS); est → instanceof. */
 const JS_OPERATOR: Readonly<Record<string, string>> = { '==': '===', '!=': '!==', est: 'instanceof' };
 
+/** Инструкции, после которых управление не идёт дальше. */
+const JUMP_STATEMENTS: ReadonlySet<NodeType> = new Set([
+    NodeType.RETURN_STATEMENT, NodeType.BREAK_STATEMENT, NodeType.CONTINUE_STATEMENT, NodeType.THROW_STATEMENT,
+]);
+
 const IDENTIFIER_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
 /** Текст внутри `...`: экранируем то, что JS прочитал бы иначе (\, `, ${, переводы строк). */
@@ -36,8 +44,16 @@ function escapeTemplate(text: string): string {
         .replace(/\n/g, '\\n');
 }
 
+/** Что образец проверяет и какие имена связывает (имя → путь к значению). */
+interface CompiledPattern {
+    conditions: string[];
+    bindings: Array<[string, string]>;
+}
+
 export class CodeGenerator {
     private depth = 0;
+    /** Счётчик elige: временные имена $elige1, $elige2 … (в Latona `$` в именах нет — конфликтов не будет). */
+    private matchCounter = 0;
 
     public generate(ast: ASTNode): string {
         if (ast.type !== NodeType.PROGRAM) throw new Error('CodeGenerator ожидает Program');
@@ -104,6 +120,8 @@ export class CodeGenerator {
                 return this.block(node);
             case NodeType.CLASS_DECL:
                 return this.classDeclaration(node);
+            case NodeType.MATCH_STATEMENT:
+                return this.matchStatement(node);
             default:
                 throw new Error(`Внутренняя ошибка: ${node.type} не является инструкцией`);
         }
@@ -127,6 +145,115 @@ export class CodeGenerator {
         });
         this.depth--;
         return `${head} {\n${methods.join('\n\n')}\n${this.pad()}}`;
+    }
+
+    // ---------- elige ----------
+
+    /**
+     * Инструкция:
+     *   elige$1: {
+     *     const $elige1 = subject;
+     *     if (условия) { const n = $elige1; if (guard) { тело; break elige$1; } }
+     *     ...
+     *   }
+     * Блок с меткой, а не цепочка else if — чтобы ветка с ложным guard передавала ход следующей.
+     * frange/perge внутри веток относятся к внешнему циклу (break без метки не выходит из блока с меткой).
+     */
+    private matchStatement(node: MatchNode): string {
+        const id = ++this.matchCounter;
+        const subject = `$elige${id}`;
+        const label = `elige$${id}`;
+        this.depth++;
+        const lines = [`${this.pad()}const ${subject} = ${this.expr(node.subject, PREC.ASSIGN)};`];
+        node.cases.forEach((c, i) => {
+            lines.push(...this.matchCase(c, subject, () => {
+                const statements = c.body.type === NodeType.BLOCK ? c.body.body : [{ type: NodeType.EXPRESSION_STATEMENT, expression: c.body } as const];
+                const code = statements.map(s => this.statement(s));
+                // выход из elige не нужен в последней ветке и после reddo/frange/perge/iace
+                const last = statements[statements.length - 1];
+                const jumps = last !== undefined && JUMP_STATEMENTS.has(last.type);
+                return i < node.cases.length - 1 && !jumps ? [...code, `${this.pad()}break ${label};`] : code;
+            }));
+        });
+        this.depth--;
+        return `${label}: {\n${lines.join('\n')}\n${this.pad()}}`;
+    }
+
+    /** Выражение: (($elige1) => { if (...) { ...; return значение; } ... throw ... })(subject) */
+    private matchExpression(node: MatchNode): string {
+        const id = ++this.matchCounter;
+        const subject = `$elige${id}`;
+        this.depth++;
+        const lines: string[] = [];
+        for (const c of node.cases) {
+            lines.push(...this.matchCase(c, subject, () => [`${this.pad()}return ${this.expr(c.body)};`]));
+        }
+        if (!node.cases.some(c => !c.guard && isIrrefutable(c.pattern))) {
+            lines.push(`${this.pad()}throw new Error("elige: nullus casus congruit (" + String(${subject}) + ")");`);
+        }
+        this.depth--;
+        return `((${subject}) => {\n${lines.join('\n')}\n${this.pad()}})(${this.expr(node.subject, PREC.ASSIGN)})`;
+    }
+
+    private matchCase(c: MatchCase, subject: string, body: () => string[]): string[] {
+        const { conditions, bindings } = this.compilePattern(c.pattern, subject);
+        const lines: string[] = [];
+        let opened = 0;
+        const open = (header: string) => {
+            lines.push(`${this.pad()}${header}{`);
+            this.depth++;
+            opened++;
+        };
+        open(conditions.length > 0 ? `if (${conditions.join(' && ')}) ` : '');
+        for (const [name, path] of bindings) lines.push(`${this.pad()}const ${name} = ${path};`);
+        if (c.guard) open(`if (${this.expr(c.guard)}) `);
+        lines.push(...body());
+        while (opened-- > 0) {
+            this.depth--;
+            lines.push(`${this.pad()}}`);
+        }
+        return lines;
+    }
+
+    private compilePattern(p: PatternNode, path: string): CompiledPattern {
+        switch (p.kind) {
+            case 'wildcard':
+                return { conditions: [], bindings: [] };
+            case 'binding':
+                return { conditions: [], bindings: [[p.name, path]] };
+            case 'literal':
+                return { conditions: [`${path} === ${this.literal({ type: NodeType.LITERAL, value: p.value })[0]}`], bindings: [] };
+            case 'object': {
+                const result: CompiledPattern = {
+                    conditions: [p.className ? `${path} instanceof ${p.className.name}` : `typeof ${path} === "object" && ${path} !== null`],
+                    bindings: [],
+                };
+                for (const { key, pattern } of p.properties) {
+                    const sub = IDENTIFIER_RE.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`;
+                    result.conditions.push(`${JSON.stringify(key)} in ${path}`);
+                    merge(result, this.compilePattern(pattern, sub));
+                }
+                return result;
+            }
+            case 'array': {
+                const n = p.elements.length;
+                const result: CompiledPattern = {
+                    conditions: [`Array.isArray(${path})`, `${path}.length ${p.rest !== null ? '>=' : '==='} ${n}`],
+                    bindings: [],
+                };
+                p.elements.forEach((e, i) => merge(result, this.compilePattern(e, `${path}[${i}]`)));
+                if (p.rest !== null && p.rest !== C.WILDCARD) result.bindings.push([p.rest, `${path}.slice(${n})`]);
+                return result;
+            }
+            case 'or': {
+                // имена в альтернативах запрещены (resolve), поэтому только условия
+                const alternatives = p.alternatives.map(alt => {
+                    const conditions = this.compilePattern(alt, path).conditions;
+                    return conditions.length === 0 ? 'true' : conditions.length === 1 ? conditions[0] : `(${conditions.join(' && ')})`;
+                });
+                return { conditions: [`(${alternatives.join(' || ')})`], bindings: [] };
+            }
+        }
     }
 
     private block(node: BlockNode): string {
@@ -210,6 +337,9 @@ export class CodeGenerator {
             case NodeType.NEW_EXPR:
                 return [`new ${node.callee.name}(${node.arguments.map(a => this.expr(a, PREC.ASSIGN)).join(', ')})`, PREC.POSTFIX];
 
+            case NodeType.MATCH_EXPR:
+                return [this.matchExpression(node), PREC.POSTFIX];
+
             case NodeType.THIS_EXPR:
                 return ['this', PREC.PRIMARY];
 
@@ -251,4 +381,9 @@ export class CodeGenerator {
         }
         return `[${this.expr(key, PREC.ASSIGN)}]`;
     }
+}
+
+function merge(target: CompiledPattern, source: CompiledPattern): void {
+    target.conditions.push(...source.conditions);
+    target.bindings.push(...source.bindings);
 }

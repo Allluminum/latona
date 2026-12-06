@@ -22,8 +22,13 @@ export const KEYWORDS = {
     GENUS: 'genus',       // class — «род»
     IPSE: 'ipse',         // this — «сам»
     SUPERIOR: 'superior', // super — «высший»
-    EST: 'est'            // instanceof — «есть»: x est Canis
+    EST: 'est',           // instanceof — «есть»: x est Canis
+    ELIGE: 'elige',       // сопоставление с образцом — «выбери»
+    CASUS: 'casus'        // ветка elige — «случай»
 } as const;
+
+/** Образец «что угодно» в elige: casus _ => ... */
+export const WILDCARD = '_';
 
 /** Имя метода-конструктора в genus (контекстное, не ключевое слово). */
 export const CONSTRUCTOR_NAME = 'initium'; // «начало»

@@ -152,3 +152,22 @@ test('crea и наследование требуют genus, а не функц�
     assert.deepEqual(diagnostics('functio f() { }\nscribe(crea f())'), ["2:13 crea ожидает genus, а 'f' — функция"]);
     assert.deepEqual(diagnostics('functio f() { }\ngenus A ex f { }'), ["2:12 'f' — функция, наследовать можно только от genus"]);
 });
+
+test('elige: имена из образца видны только в своей ветке', () => {
+    assert.deepEqual(diagnostics('elige (1) { casus n => scribe(n) }\nscribe(n)'), ["2:8 Неизвестное имя 'n'"]);
+    assert.deepEqual(diagnostics('elige (1) { casus Series(a, a) => 1 }'), ["1:29 'a' уже объявлено в этой области"]);
+    assert.deepEqual(diagnostics('elige (1) { casus n si n > 0 => n, casus m => m }'), []);
+});
+
+test('elige: недостижимые ветки', () => {
+    assert.deepEqual(diagnostics('elige (1) { casus _ => 1\n casus 2 => 2 }'), ['2:2 Ветка никогда не выполнится: выше есть casus, который подходит под любое значение']);
+    // с условием — ветка не «ловит всё»
+    assert.deepEqual(diagnostics('elige (1) { casus n si n > 0 => 1\n casus 2 => 2 }'), []);
+});
+
+test('elige: имена в альтернативах и классы в образцах', () => {
+    assert.deepEqual(diagnostics('elige (1) { casus 1 | n => n }'),
+        ['1:23 В альтернативах (|) нельзя связывать имена — непонятно, какое значение они получат; используй _']);
+    assert.deepEqual(diagnostics('elige (1) { casus Ignotus() => 1 }'), ["1:19 Неизвестное имя 'Ignotus'"]);
+    assert.deepEqual(diagnostics('functio f() { }\nelige (1) { casus f() => 1 }'), ["2:19 В образце ожидается genus, а 'f' — функция"]);
+});

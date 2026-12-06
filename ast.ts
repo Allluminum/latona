@@ -30,7 +30,9 @@ export enum NodeType {
     CLASS_DECL = 'ClassDeclaration',
     NEW_EXPR = 'NewExpression',
     THIS_EXPR = 'ThisExpression',
-    SUPER_EXPR = 'SuperExpression'
+    SUPER_EXPR = 'SuperExpression',
+    MATCH_STATEMENT = 'MatchStatement',
+    MATCH_EXPR = 'MatchExpression'
 }
 
 /** Общие поля всех узлов. loc отсутствует только у узлов, синтезированных проходами без исходной позиции. */
@@ -95,6 +97,30 @@ export interface ThisExprNode extends NodeBase { type: NodeType.THIS_EXPR; }
 /** superior → super; парсер допускает только superior(...) и superior.meth */
 export interface SuperExprNode extends NodeBase { type: NodeType.SUPER_EXPR; }
 
+/** Образцы elige. */
+export type PatternNode =
+    | { kind: 'wildcard'; loc?: SourceLoc }                                  // _
+    | { kind: 'literal'; value: LiteralValue; loc?: SourceLoc }              // 0, "a", -1, verum, nihil
+    | { kind: 'binding'; name: string; loc?: SourceLoc }                     // n
+    /** Res(k : p, k2) — объект; Canis(k : p) — экземпляр genus (className) с такими свойствами. */
+    | { kind: 'object'; className: IdentifierNode | null; properties: Array<{ key: string; pattern: PatternNode }>; loc?: SourceLoc }
+    /** Series(a, b, ...rest) — массив ровно из (или не менее, если есть rest) элементов. */
+    | { kind: 'array'; elements: PatternNode[]; rest: string | null; loc?: SourceLoc }
+    | { kind: 'or'; alternatives: PatternNode[]; loc?: SourceLoc };          // p1 | p2
+
+/** Образец, под который подходит любое значение (_, имя, или альтернатива с ними). */
+export function isIrrefutable(p: PatternNode): boolean {
+    if (p.kind === 'wildcard' || p.kind === 'binding') return true;
+    return p.kind === 'or' && p.alternatives.some(isIrrefutable);
+}
+
+export interface MatchCase { pattern: PatternNode; guard: ASTNode | null; body: ASTNode; loc?: SourceLoc; }
+/**
+ * elige (subject) { casus образец [si условие] => тело ... }
+ * MATCH_STATEMENT — тела могут быть блоками; MATCH_EXPR — только выражения, значение — результат ветки.
+ */
+export interface MatchNode extends NodeBase { type: NodeType.MATCH_STATEMENT | NodeType.MATCH_EXPR; subject: ASTNode; cases: MatchCase[]; }
+
 /** Пара `key : value` в `crea Res(...)`. Ключ `name :` (голое имя) парсится как строковый литерал. */
 export interface Property { key: ASTNode; value: ASTNode; }
 
@@ -113,4 +139,4 @@ export type ASTNode =
     | CreateExpressionNode | MemberExpressionNode
     | BreakStatementNode | ContinueStatementNode | ForOfStatementNode | TryStatementNode | ThrowStatementNode
     | ConditionalExprNode | FunctionExprNode | TemplateLiteralNode
-    | ClassDeclNode | NewExprNode | ThisExprNode | SuperExprNode;
+    | ClassDeclNode | NewExprNode | ThisExprNode | SuperExprNode | MatchNode;

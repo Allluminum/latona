@@ -5,7 +5,8 @@ import {
     NodeType, type ASTNode, type ProgramNode, type BlockNode, type DeclarationNode,
     type FunctionDeclNode, type IfStatementNode, type WhileStatementNode, type ForStatementNode,
     type ReturnStatementNode, type CreateExpressionNode, type ForOfStatementNode, type TryStatementNode, type FunctionExprNode,
-    type TemplateLiteralNode, type ClassDeclNode, type MethodNode, type NewExprNode, type Property, type LiteralValue
+    type TemplateLiteralNode, type ClassDeclNode, type MethodNode, type NewExprNode, type MatchNode, type MatchCase,
+    type PatternNode, type Property, type LiteralValue
 } from './ast.js';
 import * as C from './constants.js';
 
@@ -36,6 +37,8 @@ export class Parser {
     private pos = 0;
     private currentToken: Token;
     private readonly interpolation: boolean;
+    /** Условие casus ... si <условие> => : на верхнем уровне условия `(...) =>` — это не лямбда, а стрелка ветки. */
+    private noArrowOnce = false;
 
     constructor(source: string, options: ParserOptions = {}) {
         this.interpolation = options.interpolation ?? false;
@@ -147,6 +150,10 @@ export class Parser {
                     throw this.error(`'${this.currentToken.value}' без conare: ожидается conare { ... } ${this.currentToken.value} ...`);
                 case C.KEYWORDS.GENUS:
                     return this.parseClassDeclaration();
+                case C.KEYWORDS.ELIGE:
+                    return this.parseMatch(NodeType.MATCH_STATEMENT);
+                case C.KEYWORDS.CASUS:
+                    throw this.error("'casus' вне elige: ветки пишутся внутри elige (x) { casus ... => ... }");
                 case C.KEYWORDS.ALIAS:
                     throw this.error("'alias' без si: ветка alias должна идти сразу после блока si (...) { ... }");
             }
@@ -204,6 +211,119 @@ export class Parser {
         }
         this.advance();
         return { type: NodeType.CLASS_DECL, name: nameToken.value, superClass, methods, loc: locOf(nameToken) };
+    }
+
+    /** elige (subject) { casus образец [si условие] => тело ... } */
+    private parseMatch(type: NodeType.MATCH_STATEMENT | NodeType.MATCH_EXPR): MatchNode {
+        const loc = locOf(this.expect(TokenType.KEYWORD, C.KEYWORDS.ELIGE));
+        const subject = this.parseParenCondition();
+        const open = this.expect(TokenType.PUNCTUATION, C.OPEN_BRACE);
+        const cases: MatchCase[] = [];
+        while (!this.checkPunct(C.CLOSE_BRACE)) {
+            if (this.check(TokenType.EOF)) throw this.error(`elige не закрыт: нет '}' для '{' в строке ${open.line}`, open);
+            const caseLoc = locOf(this.expect(TokenType.KEYWORD, C.KEYWORDS.CASUS));
+            const pattern = this.parsePattern();
+            let guard: ASTNode | null = null;
+            if (this.match(TokenType.KEYWORD, C.KEYWORDS.SI)) {
+                this.noArrowOnce = true;
+                guard = this.parseExpression();
+            }
+            this.expect(TokenType.OPERATOR, C.ARROW);
+            let body: ASTNode;
+            if (this.checkPunct(C.OPEN_BRACE)) {
+                if (type === NodeType.MATCH_EXPR) {
+                    throw this.error('В elige-выражении ветка должна быть выражением; блок { ... } — только когда elige стоит отдельной инструкцией');
+                }
+                body = this.parseBlock();
+            } else {
+                body = this.parseExpression();
+            }
+            // ветки разделяются переводом строки, ';' или ','
+            if (!this.match(TokenType.PUNCTUATION, C.COMMA)) this.optionalSemicolon();
+            cases.push({ pattern, guard, body, loc: caseLoc });
+        }
+        this.advance();
+        if (cases.length === 0) throw this.error('В elige нужна хотя бы одна ветка casus', open);
+        return { type, subject, cases, loc };
+    }
+
+    /** образец ('|' образец)* */
+    private parsePattern(): PatternNode {
+        const first = this.parseSinglePattern();
+        if (!this.check(TokenType.OPERATOR, '|')) return first;
+        const alternatives = [first];
+        while (this.match(TokenType.OPERATOR, '|')) alternatives.push(this.parseSinglePattern());
+        return { kind: 'or', alternatives, loc: first.loc };
+    }
+
+    private parseSinglePattern(): PatternNode {
+        const token = this.currentToken;
+        const loc = locOf(token);
+        if (token.type === TokenType.NUMBER) {
+            this.advance();
+            return { kind: 'literal', value: Number(token.value), loc };
+        }
+        if (this.check(TokenType.OPERATOR, '-') && this.peek().type === TokenType.NUMBER) {
+            this.advance();
+            return { kind: 'literal', value: -Number(this.advance().value), loc };
+        }
+        if (token.type === TokenType.STRING) {
+            this.advance();
+            return { kind: 'literal', value: token.value, loc };
+        }
+        if (token.type === TokenType.KEYWORD && LITERAL_KEYWORD_VALUES.has(token.value)) {
+            this.advance();
+            return { kind: 'literal', value: LITERAL_KEYWORD_VALUES.get(token.value) ?? null, loc };
+        }
+        if (token.type === TokenType.IDENTIFIER) {
+            this.advance();
+            if (!this.checkPunct(C.OPEN_PAREN)) {
+                return token.value === C.WILDCARD ? { kind: 'wildcard', loc } : { kind: 'binding', name: token.value, loc };
+            }
+            this.advance(); // (
+            if (token.value === C.CLASS_SERIES) return this.parseArrayPattern(loc);
+            const className = token.value === C.CLASS_RES ? null : { type: NodeType.IDENTIFIER, name: token.value, loc } as const;
+            const properties = this.parseCommaList(() => {
+                const keyToken = this.currentToken;
+                if (!this.isPropertyName(keyToken)) throw this.error(`Ожидалось имя свойства, а встретилось ${this.describe(keyToken)}`);
+                this.advance();
+                if (this.match(TokenType.PUNCTUATION, C.COLON)) return { key: keyToken.value, pattern: this.parsePattern() };
+                // сокращение: Res(nomen) ≡ Res(nomen : nomen)
+                if (keyToken.type !== TokenType.IDENTIFIER) {
+                    throw this.error(`Сокращение без ':' возможно только для имени: ${keyToken.value} : образец`, keyToken);
+                }
+                return { key: keyToken.value, pattern: { kind: 'binding', name: keyToken.value, loc: locOf(keyToken) } as PatternNode };
+            });
+            return { kind: 'object', className, properties, loc };
+        }
+        if (token.type === TokenType.TEMPLATE) throw this.error('В образце не может быть подстановок ${...}');
+        throw this.error(`Ожидался образец (литерал, имя, _, Res(...), Series(...), Genus(...)), а встретилось ${this.describe(token)}`);
+    }
+
+    /** Series(a, b, ...reliqua) — '(' уже съедена. */
+    private parseArrayPattern(loc: SourceLoc): PatternNode {
+        const elements: PatternNode[] = [];
+        let rest: string | null = null;
+        if (!this.checkPunct(C.CLOSE_PAREN)) {
+            do {
+                if (rest !== null) throw this.error('...остаток должен быть последним в Series(...)');
+                if (this.isSpread()) {
+                    this.advance(); this.advance(); this.advance();
+                    rest = this.expect(TokenType.IDENTIFIER).value;
+                } else {
+                    elements.push(this.parsePattern());
+                }
+            } while (this.match(TokenType.PUNCTUATION, C.COMMA));
+        }
+        this.expect(TokenType.PUNCTUATION, C.CLOSE_PAREN);
+        return { kind: 'array', elements, rest, loc };
+    }
+
+    /** `...` — три точки подряд. */
+    private isSpread(): boolean {
+        const [a, b, c] = [this.currentToken, this.peek(1), this.peek(2)];
+        return [a, b, c].every(t => t.type === TokenType.PUNCTUATION && t.value === C.DOT)
+            && b.line === a.line && b.col === a.col + 1 && c.line === a.line && c.col === a.col + 2;
     }
 
     /** (a, b, c) */
@@ -316,7 +436,9 @@ export class Parser {
 
     /** Уровень присваивания: лямбда, `a = b = 1` (правоассоциативно), `x += 1`, тернарный оператор. */
     private parseAssignment(): ASTNode {
-        if (this.isArrowStart()) return this.parseArrow();
+        const arrowAllowed = !this.noArrowOnce;
+        this.noArrowOnce = false; // только для самого внешнего уровня, вложенные лямбды разрешены
+        if (arrowAllowed && this.isArrowStart()) return this.parseArrow();
         const left = this.parseConditional();
         const op = this.currentToken;
         if (op.type !== TokenType.OPERATOR || !C.ASSIGN_OPERATORS.has(op.value)) return left;
@@ -425,6 +547,7 @@ export class Parser {
                 }
                 if (token.value === C.KEYWORDS.CREA) return this.parseCreate();
                 if (token.value === C.KEYWORDS.FUNCTIO) return this.parseFunctionExpression();
+                if (token.value === C.KEYWORDS.ELIGE) return this.parseMatch(NodeType.MATCH_EXPR);
                 if (token.value === C.KEYWORDS.IPSE) {
                     this.advance();
                     return { type: NodeType.THIS_EXPR, loc };

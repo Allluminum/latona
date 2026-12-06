@@ -7,11 +7,12 @@
 //   - повторное объявление в одной области, повторяющиеся параметры;
 //   - reddo вне функции, frange/perge вне цикла;
 //   - ipse вне метода, superior вне наследника, initium наследника без superior(...);
+//   - elige: недостижимые ветки, связывание имён внутри альтернатив (|);
 //   - имена, которые нельзя использовать в сгенерированном JS (class, new, ...).
 //
 // Проход только читает AST и возвращает список диагностик; запускается после хоистинга,
 // поэтому видит тот порядок объявлений, который попадёт в JS.
-import { NodeType, type ASTNode, type BlockNode, type ClassDeclNode } from '../ast.js';
+import { NodeType, type ASTNode, type BlockNode, type ClassDeclNode, type MatchNode, type PatternNode, isIrrefutable } from '../ast.js';
 import type { Diagnostic, SourceLoc } from '../diagnostics.js';
 import { children, some } from './visit.js';
 import * as C from '../constants.js';
@@ -281,6 +282,10 @@ class Resolver {
                 }
                 for (const child of children(node)) this.expression(child, scope);
                 return;
+            case NodeType.MATCH_STATEMENT:
+            case NodeType.MATCH_EXPR:
+                this.match(node, scope);
+                return;
             case NodeType.NEW_EXPR: {
                 const binding = this.reference(node.callee.name, node.callee.loc, scope);
                 if (binding?.kind === 'functio') this.report(`crea ожидает genus, а '${node.callee.name}' — функция`, node.callee.loc);
@@ -294,6 +299,49 @@ class Resolver {
                 return;
             default:
                 for (const child of children(node)) this.expression(child, scope);
+        }
+    }
+
+    private match(node: MatchNode, scope: Scope): void {
+        this.expression(node.subject, scope);
+        let catchAll = false;
+        for (const c of node.cases) {
+            if (catchAll) this.report('Ветка никогда не выполнится: выше есть casus, который подходит под любое значение', c.loc);
+            const caseScope = new Scope(scope, scope.functionDepth);
+            this.pattern(c.pattern, caseScope, scope);
+            if (c.guard) this.expression(c.guard, caseScope);
+            if (c.body.type === NodeType.BLOCK) this.statements(c.body.body, caseScope);
+            else this.expression(c.body, caseScope);
+            if (!c.guard && isIrrefutable(c.pattern)) catchAll = true;
+        }
+    }
+
+    /** Связанные имена — в области ветки; имена genus — ссылки во внешней области. */
+    private pattern(p: PatternNode, caseScope: Scope, outer: Scope): void {
+        switch (p.kind) {
+            case 'binding':
+                this.declare(caseScope, p.name, 'constans', p.loc, true);
+                return;
+            case 'object':
+                if (p.className) {
+                    const binding = this.reference(p.className.name, p.className.loc, outer);
+                    if (binding?.kind === 'functio') this.report(`В образце ожидается genus, а '${p.className.name}' — функция`, p.className.loc);
+                }
+                for (const prop of p.properties) this.pattern(prop.pattern, caseScope, outer);
+                return;
+            case 'array':
+                for (const e of p.elements) this.pattern(e, caseScope, outer);
+                if (p.rest && p.rest !== C.WILDCARD) this.declare(caseScope, p.rest, 'constans', p.loc, true);
+                return;
+            case 'or':
+                for (const alt of p.alternatives) {
+                    if (bindsNames(alt)) this.report('В альтернативах (|) нельзя связывать имена — непонятно, какое значение они получат; используй _', alt.loc);
+                    this.pattern(alt, caseScope, outer);
+                }
+                return;
+            case 'wildcard':
+            case 'literal':
+                return;
         }
     }
 
@@ -332,4 +380,14 @@ class Resolver {
 
 function isSuperCall(node: ASTNode): boolean {
     return node.type === NodeType.CALL_EXPR && node.callee.type === NodeType.SUPER_EXPR;
+}
+
+function bindsNames(p: PatternNode): boolean {
+    switch (p.kind) {
+        case 'binding': return true;
+        case 'object': return p.properties.some(prop => bindsNames(prop.pattern));
+        case 'array': return (p.rest !== null && p.rest !== C.WILDCARD) || p.elements.some(bindsNames);
+        case 'or': return p.alternatives.some(bindsNames);
+        default: return false;
+    }
 }
