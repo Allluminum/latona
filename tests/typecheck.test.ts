@@ -1,0 +1,122 @@
+// Ошибки типов: программа корректна по именам, но значения не того типа.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { compileSource } from '../compiler.js';
+import { CompileError } from '../diagnostics.js';
+
+function errors(source: string): string[] {
+    try {
+        compileSource(source, { hoisting: false, debugTokens: false });
+        return [];
+    } catch (e) {
+        if (!(e instanceof CompileError)) throw e;
+        return e.diagnostics.map(d => `${d.loc?.line}:${d.loc?.col} ${d.message}`);
+    }
+}
+
+test('инициализаторы и присваивания', () => {
+    assert.deepEqual(errors('varia x: Numerus = "a"'), ["1:20 'x' объявлена как Numerus, а значение — Textus"]);
+    assert.deepEqual(errors('varia x = 1\nx = "a"'), ["2:5 Нельзя присвоить Textus переменной 'x' типа Numerus"]);
+    assert.deepEqual(errors('varia s = "a"\ns += 1'), []); // "a" + 1 — Textus
+    assert.deepEqual(errors('varia n = 1\nn += "a"'), ["2:6 Нельзя присвоить Textus переменной 'n' типа Numerus"]);
+    // varia x = nihil — тип не фиксируется
+    assert.deepEqual(errors('varia x = nihil\nx = 1\nx = "a"'), []);
+    assert.deepEqual(errors('varia x: Numerus | Nihil = nihil\nx = 2\nx = "a"'), ["3:5 Нельзя присвоить Textus переменной 'x' типа Numerus | Nihil"]);
+});
+
+test('операторы', () => {
+    assert.deepEqual(errors('scribe("a" - 1)'), ["1:12 Оператор '-' ожидает Numerus, а слева Textus"]);
+    assert.deepEqual(errors('scribe(verum + 1)'), ["1:14 Оператор '+' складывает числа или склеивает строки, а не Logicum и Numerus"]);
+    assert.deepEqual(errors('scribe("a" < 1)'), ["1:12 Сравнение '<' возможно для двух Numerus или двух Textus, а не Textus и Numerus"]);
+    assert.deepEqual(errors('scribe(1 == "1")'), ['1:10 Сравнение Numerus и Textus всегда ложно: == в Latona строгое']);
+    assert.deepEqual(errors('scribe(-"a")'), ['1:8 Унарный минус ожидает Numerus, а не Textus']);
+    assert.deepEqual(errors('scribe("a" + 1, "n: ${1}" + 2, Math.PI * 2)'), []);
+});
+
+test('вызовы: число и типы аргументов, результат', () => {
+    assert.deepEqual(errors('functio f(a: Numerus) { reddo a }\nf("x")'), ["2:3 Аргумент 1 для 'f': ожидается Numerus, а передан Textus"]);
+    assert.deepEqual(errors('functio f(a, b) { reddo a }\nf(1)'), ["2:2 Неверное число аргументов для 'f': ожидается 2, передано 1"]);
+    assert.deepEqual(errors('functio f() { reddo "x" }\nconstans n: Numerus = f()'), ["2:23 'n' объявлена как Numerus, а значение — Textus"]);
+    assert.deepEqual(errors('constans n = 5\nn()'), ['2:2 Значение типа Numerus нельзя вызвать']);
+    // функции можно вызвать до объявления — вывод типа результата ленивый
+    assert.deepEqual(errors('constans t: Textus = f()\nfunctio f() { reddo 1 }'), ["1:22 't' объявлена как Textus, а значение — Numerus"]);
+    // рекурсия без аннотации: результат рекурсивного вызова — Quodvis
+    assert.deepEqual(errors('functio fact(n) { reddo n <= 1 ? 1 : n * fact(n - 1) }\nscribe(fact(5) + 1)'), []);
+});
+
+test('reddo и тип результата', () => {
+    assert.deepEqual(errors('functio f(): Numerus { reddo "x" }'), ['1:30 reddo: функция должна вернуть Numerus, а возвращает Textus']);
+    assert.deepEqual(errors('functio f(): Numerus { scribe(1) }'), ["1:9 Функция 'f' должна вернуть Numerus, но в ней нет reddo"]);
+    assert.deepEqual(errors('functio f(): Nihil { scribe(1) }'), []);
+});
+
+test('лямбды получают типы параметров из ожидаемого типа', () => {
+    assert.deepEqual(errors('functio ap(f: Functio(Textus): Numerus) { reddo f("a") }\nap(s => s - 1)'),
+        ["2:11 Оператор '-' ожидает Numerus, а слева Textus"]);
+    assert.deepEqual(errors('constans f: Functio(Numerus): Numerus = x => "a"'),
+        ["1:41 'f' объявлена как Functio(Numerus): Numerus, а значение — Functio(Numerus): Textus"]);
+});
+
+test('Series и Res', () => {
+    assert.deepEqual(errors('constans l = crea Series(1, 2)\nscribe(l["a"])'), ['2:10 Индекс Series должен быть Numerus, а не Textus']);
+    assert.deepEqual(errors('constans l: Series<Numerus> = crea Series(1, "a")'),
+        ["1:31 'l' объявлена как Series<Numerus>, а значение — Series<Numerus | Textus>"]);
+    assert.deepEqual(errors('pro (x ex 5) { }'), ['1:11 pro (x ex ...) перебирает Series или Textus, а не Numerus']);
+    assert.deepEqual(errors('constans o = crea Res(a : 1)\nscribe(o.b)'), ["2:10 У объекта Res(a: Numerus) нет свойства 'b'"]);
+    assert.deepEqual(errors('constans o = crea Res(a : 1)\nscribe(o.a - 1, o["a"])'), []);
+    assert.deepEqual(errors('scribe(nihil.x)'), ["1:14 У nihil нет свойств (обращение к 'x')"]);
+});
+
+test('genus: поля, методы, конструктор, наследование', () => {
+    const animal = 'genus A {\n  initium(n: Textus) { ipse.nomen = n }\n  dic(): Textus { reddo ipse.nomen }\n}\n';
+    assert.deepEqual(errors(animal + 'scribe(crea A(1))'), ['5:15 Аргумент 1 для crea A: ожидается Textus, а передан Numerus']);
+    assert.deepEqual(errors(animal + 'scribe(crea A("x").cauda)'), ["5:20 У A нет свойства 'cauda'"]);
+    assert.deepEqual(errors(animal + 'constans a = crea A("x")\na.nomen = 5'), ['6:11 Нельзя присвоить Numerus свойству типа Textus']);
+    assert.deepEqual(errors(animal + 'constans a: A = crea A("x")\nconstans n: Numerus = a.dic()'), ["6:23 'n' объявлена как Numerus, а значение — Textus"]);
+    assert.deepEqual(errors(animal + 'genus B ex A { initium() { superior(5) } }'), ['5:37 Аргумент 1 для superior (initium A): ожидается Textus, а передан Numerus']);
+    // наследник без initium получает конструктор родителя
+    assert.deepEqual(errors(animal + 'genus B ex A { }\nscribe(crea B())'), ['6:8 Неверное число аргументов для crea B: ожидается 1, передано 0']);
+    assert.deepEqual(errors(animal + 'genus B ex A { }\nconstans x: A = crea B("b")\nconstans y: B = crea A("a")'),
+        ["7:17 'y' объявлена как B, а значение — A"]);
+    assert.deepEqual(errors('constans n = 1\nscribe(n est n)'), ['2:10 Справа от est должен быть genus, а не Numerus']);
+    assert.deepEqual(errors('varia x: Ignotus = 1'), ["1:10 Неизвестный тип 'Ignotus'"]);
+});
+
+test('elige: образцы, которые не могут совпасть, и типы связанных имён', () => {
+    assert.deepEqual(errors('constans n = 1\nelige (n) { casus "a" => 1 }'), ['2:19 Образец Textus никогда не совпадёт со значением типа Numerus']);
+    assert.deepEqual(errors('constans n = 1\nelige (n) { casus Series(a) => 1 }'), ['2:19 Образец Series(...) никогда не совпадёт со значением типа Numerus']);
+    assert.deepEqual(errors('constans l = crea Series(1)\nelige (l) { casus Series(a, ...r) => a - r }'),
+        ["2:40 Оператор '-' ожидает Numerus, а справа Series<Numerus>"]);
+    assert.deepEqual(errors('genus A { initium() { ipse.x = 1 } }\nelige (crea A()) { casus A(y) => 1 }'),
+        ["2:28 У A нет свойства 'y'"]);
+});
+
+test('сужение типов по условию', () => {
+    const decl = 'varia x: Numerus | Nihil = nihil\n';
+    assert.deepEqual(errors(decl + 'scribe(x + 1)'), ["2:10 Оператор '+' складывает числа или склеивает строки, а не Numerus | Nihil и Numerus"]);
+    assert.deepEqual(errors(decl + 'si (x != nihil) { scribe(x + 1) }'), []);
+    assert.deepEqual(errors(decl + 'si (x == nihil) { scribe(0) } alias { scribe(x - 1) }'), []);
+    assert.deepEqual(errors(decl + 'si (!(x == nihil)) { scribe(x - 1) }'), []);
+    assert.deepEqual(errors(decl + 'scribe(x != nihil && x > 1, x == nihil || x > 0, x == nihil ? 0 : x - 1)'), []);
+    assert.deepEqual(errors(decl + 'dum (x != nihil) { x = x > 0 ? x - 1 : nihil }'), []);
+    // присваивание внутри суженной ветки проверяется по объявленному типу
+    assert.deepEqual(errors(decl + 'si (x != nihil) { x = nihil }'), []);
+    assert.deepEqual(errors(decl + 'si (x == nihil) { scribe(x.a) }'), ["2:28 У nihil нет свойств (обращение к 'a')"]);
+    assert.deepEqual(errors('genus A { initium() { ipse.v = 1 } }\nconstans q: Quodvis = 1\nsi (q est A) { scribe(q.v - 1, q.w) }'),
+        ["3:34 У A нет свойства 'w'"]);
+});
+
+test('типичный код без аннотаций не даёт ложных ошибок', () => {
+    for (const source of [
+        'varia a = crea Series()\na.push(1)\nscribe(a[0] + 1)',
+        'varia o = crea Res()\no.x = 1\nscribe(o.x)',
+        'constans d = crea Res(a : 1)\nconstans k = "a"\nscribe(d[k])',
+        'functio f(x) { si (x) { reddo 1 } reddo "a" }\nscribe(f(1) + 1)',
+        'functio f() { scribe(1) }\nvaria x = f()\nx = 2',
+        'scribe("abc".toUpperCase().length + 1, (3.14159).toFixed(2), JSON.stringify(crea Res(a : 1)))',
+        'constans l = crea Series(crea Res(a : 1), crea Res(b : 2))\npro (x ex l) { scribe(x.a) }',
+        'varia primus = nihil\nprimus = "x"\nprimus = 2',
+    ]) {
+        assert.deepEqual(errors(source), [], source);
+    }
+});

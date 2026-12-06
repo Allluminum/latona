@@ -76,7 +76,7 @@ test('встроенные имена JS доступны, но не присв�
 });
 
 test('имена свойств — не переменные', () => {
-    assert.deepEqual(diagnostics('constans o = crea Res(a : 1)\nscribe(o.a, o.missing)'), []);
+    assert.deepEqual(diagnostics('constans o: Res = crea Res(a : 1)\nscribe(o.a, o.missing)'), []);
 });
 
 test('все ошибки сообщаются сразу, по порядку', () => {

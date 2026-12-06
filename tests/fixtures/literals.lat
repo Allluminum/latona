@@ -8,4 +8,7 @@ constans e = ""
 scribe("[" + e + "]")
 scribe(0.5 + .25, -3)
 // сравнение строгое: без неявных приведений
-scribe(1 == "1", 0 == falsum, "" == 0, nihil != falsum, 2 == 2)
+// (значения типа Quodvis — иначе проверка типов сама скажет, что сравнение всегда ложно)
+constans unumTextus: Quodvis = "1"
+constans nullum: Quodvis = 0
+scribe(1 == unumTextus, nullum == falsum, "" == nullum, nullum != falsum, 2 == 2)

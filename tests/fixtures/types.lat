@@ -1,0 +1,43 @@
+// Аннотации типов: проверяются при компиляции и стираются в JS
+functio media(notae: Series<Numerus>): Numerus {
+  si (notae.length == 0) { reddo 0 }
+  reddo notae.reduce((a, b) => a + b, 0) / notae.length
+}
+scribe(media(crea Series(4, 5, 3)))
+
+functio applica(f: Functio(Numerus): Numerus, x: Numerus): Numerus { reddo f(x) }
+scribe(applica(x => x * 10, 4))
+
+constans nomina: Series<Textus> = crea Series("a", "b")
+varia forsitan: Textus | Nihil = nihil
+forsitan = nomina[0]
+scribe(forsitan)
+
+genus Punctum {
+  initium(x: Numerus, y: Numerus) {
+    ipse.x = x
+    ipse.y = y
+  }
+  distantia(alter: Punctum): Numerus {
+    constans dx = ipse.x - alter.x
+    constans dy = ipse.y - alter.y
+    reddo Math.sqrt(dx * dx + dy * dy)
+  }
+}
+scribe(crea Punctum(0, 0).distantia(crea Punctum(3, 4)))
+
+// вывод без аннотаций: duplex → Functio(Quodvis): Numerus, summa → Numerus
+constans duplex = x => x * 2
+functio summa(lista) {
+  varia s = 0
+  pro (x ex lista) { s += x }
+  reddo s
+}
+constans total: Numerus = summa(crea Series(1, 2)) + duplex(3)
+scribe(total)
+
+constans forma = crea Res(nomen : "quadratum", latus : 2)
+scribe(forma.nomen, forma.latus * forma.latus)
+
+constans valor: Numerus | Textus = "x"
+scribe(elige (valor) { casus n si n == "x" => "textus", casus _ => "aliud" })
