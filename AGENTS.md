@@ -1,6 +1,7 @@
 # AGENTS.md для проекта Latona
 
 ## Язык общения и документации
+- Исключение: `README.md` — витрина проекта на английском (портфолио); полная документация на русском — `README.ru.md`. При изменении языка обновлять оба.
 **Обязательное правило:** Пиши **на русском языке**:
 
 - Все планы реализации (включая plan.md в сессиях и любые design/implementation планы).
@@ -116,3 +117,9 @@
 - Методы JS (Series/Textus/Numerus/Math) — таблица passes/builtins.ts; неописанный метод = Quodvis, поэтому добавлять в таблицу можно только сигнатуры, совместимые с JS (необязательные аргументы — через min).
 - Новая конструкция языка → добавить её в typecheck.expr/statement (иначе она получит Quodvis через default).
 - Пример: examples/figurae.lat.
+
+## Песочница и CI
+- playground/ — онлайн-песочница (компилятор в браузере, запуск в Web Worker с таймаутом). Сборка: `npm run playground` → site/ (не коммитится), локально `npm run playground:serve`.
+- compiler.ts и всё, что он импортирует, не должны зависеть от Node (fs, path, process) — иначе сломается песочница.
+- .github/workflows/ci.yml: typecheck + тесты + сборка песочницы на Node 20/22/24; при пуше в main — деплой site/ на GitHub Pages.
+- Новый пример в examples/ — добавить его имя в EXAMPLES в playground/main.ts.
