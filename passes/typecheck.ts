@@ -17,6 +17,7 @@ import {
 } from '../ast.js';
 import type { Diagnostic, SourceLoc } from '../diagnostics.js';
 import { children } from './visit.js';
+import { builtinMethod, mathMember, methodValueType, type BuiltinMethod } from './builtins.js';
 import * as C from '../constants.js';
 import {
     ANY, ANY_FN, BOOL, NULL, NUM, OBJECT, STR, assignable, findMember, findStatic, instance, methodType, overlaps, series,
@@ -564,7 +565,30 @@ class Checker {
             else for (const a of args) this.expr(a, scope);
             return NULL;
         }
-        const t = this.expr(callee, scope);
+        // obj.metodus(...): методы Series/Textus/Numerus и Math описаны в builtins.ts
+        let t: Type | undefined;
+        if (callee.type === NodeType.MEMBER_EXPR && !callee.computed && callee.property.type === NodeType.IDENTIFIER
+            && callee.object.type !== NodeType.SUPER_EXPR) {
+            const name = callee.property.name;
+            const loaded = new Map<number, Type>();
+            let spec: BuiltinMethod | null = null;
+            if (this.isGlobalMath(callee.object, scope)) {
+                const m = mathMember(name);
+                if (m && 'method' in m) spec = m.method;
+                t = m && 'value' in m ? m.value : ANY;
+            } else {
+                const objectType = this.expr(callee.object, scope);
+                const peek = (i: number): Type | undefined => {
+                    if (i >= args.length) return undefined;
+                    if (!loaded.has(i)) loaded.set(i, this.expr(args[i], scope));
+                    return loaded.get(i);
+                };
+                spec = builtinMethod(objectType, name, peek);
+                if (!spec) t = this.memberOf(objectType, name, null, callee.property.loc ?? callee.loc);
+            }
+            if (spec) return spec.returns(this.checkArguments(spec.params, args, scope, `'${name}'`, loc, spec, loaded));
+        }
+        t ??= this.expr(callee, scope);
         const name = callee.type === NodeType.IDENTIFIER ? callee.name
             : callee.type === NodeType.MEMBER_EXPR && !callee.computed && callee.property.type === NodeType.IDENTIFIER ? callee.property.name
             : null;
@@ -579,17 +603,33 @@ class Checker {
         return ANY;
     }
 
-    private checkArguments(params: readonly Type[], args: ASTNode[], scope: Scope, what: string, loc: SourceLoc | undefined): void {
-        if (args.length !== params.length) {
-            this.report(`Неверное число аргументов для ${what}: ожидается ${params.length}, передано ${args.length}`, loc);
+    /**
+     * Проверяет число и типы аргументов, возвращает их типы.
+     * arity — необязательные (min) и повторяющиеся (rest) параметры встроенных методов;
+     * loaded — аргументы, тип которых уже вычислен (их не проверять повторно ради диагностик).
+     */
+    private checkArguments(params: readonly Type[], args: ASTNode[], scope: Scope, what: string, loc: SourceLoc | undefined,
+                           arity: { min?: number; rest?: Type } = {}, loaded: ReadonlyMap<number, Type> = new Map()): Type[] {
+        const min = arity.min ?? params.length;
+        const tooFew = args.length < min;
+        const tooMany = !arity.rest && args.length > params.length;
+        if (tooFew || tooMany) {
+            const expected = arity.rest ? `не меньше ${min}` : min === params.length ? `${min}` : `от ${min} до ${params.length}`;
+            this.report(`Неверное число аргументов для ${what}: ожидается ${expected}, передано ${args.length}`, loc);
         }
-        args.forEach((arg, i) => {
-            const expected = params[i];
-            const t = this.expr(arg, scope, expected);
+        return args.map((arg, i) => {
+            const expected = params[i] ?? arity.rest;
+            const t = loaded.get(i) ?? this.expr(arg, scope, expected);
             if (expected && !assignable(t, expected)) {
                 this.report(`Аргумент ${i + 1} для ${what}: ожидается ${typeToString(expected)}, а передан ${typeToString(t)}`, startOf(arg) ?? loc);
             }
+            return t;
         });
+    }
+
+    /** Math из JS, если программа не объявила своё имя Math. */
+    private isGlobalMath(node: ASTNode, scope: Scope): boolean {
+        return node.type === NodeType.IDENTIFIER && node.name === 'Math' && !scope.lookup('Math');
     }
 
     /** Тип obj.prop / obj[key]; forWrite — это цель присваивания (методу присвоить нельзя). */
@@ -611,6 +651,10 @@ class Checker {
             if (parent && name) this.report(`У ${parent.name} нет метода '${name}'`, node.property.loc ?? node.loc);
             return ANY;
         }
+        if (this.isGlobalMath(node.object, scope) && name !== null && !node.computed) {
+            const m = mathMember(name);
+            return m ? ('value' in m ? m.value : methodValueType(m.method)) : ANY;
+        }
         const objectType = this.expr(node.object, scope);
         const indexType = node.computed ? this.expr(node.property, scope) : null;
         return this.memberOf(objectType, name, indexType, node.property.loc ?? node.loc, forWrite);
@@ -626,10 +670,12 @@ class Checker {
                     if (!isNumeric(indexType)) this.report(`Индекс Series должен быть Numerus, а не ${typeToString(indexType)}`, loc);
                     return t.element;
                 }
-                return name === 'length' ? NUM : ANY;
+                return name === 'length' ? NUM : this.builtinValue(t, name);
             case 'str':
                 if (indexType) return isNumeric(indexType) ? STR : ANY;
-                return name === 'length' ? NUM : ANY;
+                return name === 'length' ? NUM : this.builtinValue(t, name);
+            case 'num':
+                return this.builtinValue(t, name);
             case 'record':
                 if (name === null) return ANY;
                 if (t.fields.has(name)) return t.fields.get(name) as Type;
@@ -662,6 +708,12 @@ class Checker {
             default:
                 return ANY;
         }
+    }
+
+    /** l.map без вызова — тип метода; неописанное — Quodvis. */
+    private builtinValue(t: Type, name: string | null): Type {
+        const m = name === null ? null : builtinMethod(t, name, () => undefined);
+        return m ? methodValueType(m) : ANY;
     }
 
     // ---------- elige ----------

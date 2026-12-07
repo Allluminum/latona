@@ -112,5 +112,6 @@
 ## Типы — core, постепенные
 - Аннотации (TypeNode, Param.type, returnType, DeclarationNode.typeAnnotation) необязательны и стираются в codegen.
 - Модель — passes/types.ts (Type, assignable, union, overlaps), проверка — passes/typecheck.ts. Неизвестное = Quodvis (any), поэтому код без аннотаций не должен давать ложных ошибок — это проверяет тест «типичный код без аннотаций».
+- Методы JS (Series/Textus/Numerus/Math) — таблица passes/builtins.ts; неописанный метод = Quodvis, поэтому добавлять в таблицу можно только сигнатуры, совместимые с JS (необязательные аргументы — через min).
 - Новая конструкция языка → добавить её в typecheck.expr/statement (иначе она получит Quodvis через default).
 - Пример: examples/figurae.lat.

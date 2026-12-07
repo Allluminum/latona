@@ -132,3 +132,33 @@ test('communis: вызов на genus, ipse — сам genus', () => {
     assert.deepEqual(errors('genus A { communis f(): Numerus { reddo ipse.g() } communis g() { reddo "x" } }'),
         ['1:41 reddo: функция должна вернуть Numerus, а возвращает Textus']);
 });
+
+test('методы Series: колбэки получают тип элемента, результат зависит от колбэка', () => {
+    const l = 'constans l = crea Series(1, 2)\n';
+    assert.deepEqual(errors(l + 'constans d: Series<Numerus> = l.map(x => x * 2).filter(x => x > 2)'), []);
+    assert.deepEqual(errors(l + 'constans d: Series<Textus> = l.map(x => x * 2)'), ["2:30 'd' объявлена как Series<Textus>, а значение — Series<Numerus>"]);
+    assert.deepEqual(errors(l + 'scribe(l.map(x => x - "a"))'), ["2:21 Оператор '-' ожидает Numerus, а справа Textus"]);
+    assert.deepEqual(errors(l + 'l.push("x")'), ["2:8 Аргумент 1 для 'push': ожидается Numerus, а передан Textus"]);
+    assert.deepEqual(errors(l + 'scribe(l.sort((a, b) => a > b))'),
+        ["2:15 Аргумент 1 для 'sort': ожидается Functio(Numerus, Numerus): Numerus, а передан Functio(Numerus, Numerus): Logicum"]);
+    assert.deepEqual(errors(l + 'scribe(l.sort((a, b) => a - b), l.sort(), l.join(), l.join("-").length)'), []);
+    // reduce: аккумулятор — тип начального значения, без него — тип элемента
+    assert.deepEqual(errors(l + 'constans s: Textus = l.reduce((a, b) => a + b, 0)'), ["2:22 's' объявлена как Textus, а значение — Numerus"]);
+    assert.deepEqual(errors(l + 'scribe(l.reduce((a, b) => a + b), l.reduce((acc, x) => acc + x, ""))'), []);
+    // find может не найти: без проверки на nihil результат не число
+    assert.deepEqual(errors(l + 'constans f = l.find(x => x > 0)\nscribe(f + 1)'),
+        ["3:10 Оператор '+' складывает числа или склеивает строки, а не Numerus | Nihil и Numerus"]);
+    assert.deepEqual(errors(l + 'constans f = l.find(x => x > 0)\nsi (f != nihil) { scribe(f + 1) }'), []);
+});
+
+test('методы Textus и Numerus, Math', () => {
+    assert.deepEqual(errors('constans n: Numerus = "a,b".split(",").map(s => s.length).reduce((a, b) => a + b, 0)'), []);
+    assert.deepEqual(errors('scribe("abc".slice(1, 2, 3))'), ["1:19 Неверное число аргументов для 'slice': ожидается от 0 до 2, передано 3"]);
+    assert.deepEqual(errors('constans s: Numerus = (3.14).toFixed(1)'), ["1:24 's' объявлена как Numerus, а значение — Textus"]);
+    assert.deepEqual(errors('scribe(Math.max(1, 2, 3) + Math.sqrt(4) + Math.PI)'), []);
+    assert.deepEqual(errors('scribe(Math.floor("x"))'), ["1:19 Аргумент 1 для 'floor': ожидается Numerus, а передан Textus"]);
+    assert.deepEqual(errors('scribe(Math.max())'), []);
+    // своё имя Math и неописанные методы — Quodvis
+    assert.deepEqual(errors('varia Math = crea Res(floor : 1)\nscribe(Math.floor)'), []);
+    assert.deepEqual(errors('scribe(Math.clz32(1), "a".normalize(), crea Series(1).flat())'), []);
+});

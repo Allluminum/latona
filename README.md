@@ -132,7 +132,13 @@ functio distantia(a: Punctum, b: Punctum): Numerus { … }    // genus — то�
 - **`crea Res(a : 1)`** имеет тип с известными полями.
 - **Поля `genus`** — это всё, что присваивается через `ipse.x = …`.
 - **Лямбда** берёт типы параметров из ожидаемого типа (`applica(x => x * 2, 3)`).
-- **Неизвестное** (значения из JS, параметры без аннотаций) имеет тип `Quodvis` и совместимо со всем.
+- **Методы JS** описаны в `passes/builtins.ts`:
+  - `Series`: `map`, `filter`, `reduce`, `find`, `push`, `sort`, `join`, `slice`, `includes` и др.;
+  - `Textus`: `split`, `slice`, `toUpperCase`, `padStart` и др.;
+  - `Numerus`: `toFixed`;
+  - `Math`.
+  Колбэк получает тип элемента (`l.map(x => x * 2)` — `Series<Numerus>`); `find` возвращает `T | Nihil`; компаратор `sort` обязан вернуть число.
+- **Неизвестное** (прочие значения из JS, параметры без аннотаций) имеет тип `Quodvis` и совместимо со всем.
 
 **Проверяется:**
 - присваивания;
