@@ -211,3 +211,32 @@ test('свойства значения-объединения', () => {
     assert.deepEqual(errors('constans f = crea Series(crea Res(a : 1)).find(x => verum)\nscribe(f.a)'),
         ["2:10 Значение может быть nihil (тип Res(a: Numerus) | Nihil): проверь != nihil перед обращением к 'a'"]);
 });
+
+/** Ожидаемая ошибка неполного elige — в позиции ключевого слова elige. */
+function missing(source: string, what: string): string[] {
+    const before = source.slice(0, source.indexOf('elige')).split('\n');
+    return [`${before.length}:${before[before.length - 1].length + 1} elige разбирает не все случаи: нет ветки для ${what} (добавь casus или casus _)`];
+}
+
+test('полнота elige', () => {
+    const cls = 'genus F { }\ngenus C ex F { }\ngenus Q ex F { }\n';
+    // выражение: все варианты разобраны — без casus _
+    assert.deepEqual(errors(cls + 'functio f(s: C | Q | Nihil): Numerus { reddo elige (s) { casus C() => 1, casus Q() => 2, casus nihil => 0 } }'), []);
+    assert.deepEqual(errors(cls + 'functio f(s: C | Q): Numerus { reddo elige (s) { casus C() => 1 } }'), missing(cls + 'functio f(s: C | Q): Numerus { reddo elige (s) { casus C() => 1 } }', 'Q'));
+    // ветка с условием и образец с уточнением не покрывают вариант целиком
+    assert.deepEqual(errors(cls + 'functio f(s: C | Q, b: Logicum): Numerus { reddo elige (s) { casus C() si b => 1, casus Q() => 2 } }'), missing(cls + 'functio f(s: C | Q, b: Logicum): Numerus { reddo elige (s) { casus C() si b => 1, casus Q() => 2 } }', 'C'));
+    // наследник не исчерпывает базовый genus: crea F() тоже F
+    assert.deepEqual(errors(cls + 'functio f(s: F): Numerus { reddo elige (s) { casus C() => 1, casus Q() => 2 } }'), missing(cls + 'functio f(s: F): Numerus { reddo elige (s) { casus C() => 1, casus Q() => 2 } }', 'F'));
+    assert.deepEqual(errors(cls + 'functio f(s: F): Numerus { reddo elige (s) { casus F() => 1 } }'), []);
+    // Logicum: verum и falsum вместе; Res() и Series(...r) — любые объект и массив
+    assert.deepEqual(errors('functio f(b: Logicum): Numerus { reddo elige (b) { casus verum => 1, casus falsum => 0 } }'), []);
+    assert.deepEqual(errors('functio f(b: Logicum): Numerus { reddo elige (b) { casus verum => 1 } }'), missing('functio f(b: Logicum): Numerus { reddo elige (b) { casus verum => 1 } }', 'Logicum'));
+    assert.deepEqual(errors('functio f(x: Series<Numerus> | Res | Nihil) { elige (x) { casus Series(...r) => scribe(r) casus Res() => scribe(1) casus nihil => scribe(0) } }'), []);
+    // числа литералами не исчерпать; инструкция по открытому типу (Numerus) может разбирать не всё
+    assert.deepEqual(errors('functio f(n: Numerus): Textus { reddo elige (n) { casus 0 => "nulla" } }'), missing('functio f(n: Numerus): Textus { reddo elige (n) { casus 0 => "nulla" } }', 'Numerus'));
+    assert.deepEqual(errors('functio f(n: Numerus) { elige (n) { casus 0 => scribe("nulla") } }'), []);
+    // инструкция по закрытому типу (genus, nihil) — забытый вариант ошибка
+    assert.deepEqual(errors(cls + 'functio f(s: C | Nihil) { elige (s) { casus C() => scribe(1) } }'), missing(cls + 'functio f(s: C | Nihil) { elige (s) { casus C() => scribe(1) } }', 'Nihil'));
+    // тип неизвестен (Quodvis) — проверить нельзя
+    assert.deepEqual(errors('functio f(x) { reddo elige (x) { casus 1 => 1 } }'), []);
+});

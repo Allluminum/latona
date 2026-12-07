@@ -754,17 +754,31 @@ class Checker {
         // remaining — что ещё может прийти в очередную ветку
         let remaining = this.expr(node.subject, scope);
         const results: Type[] = [];
+        const subjectType = remaining;
         const subjectVar = node.subject.type === NodeType.IDENTIFIER ? node.subject.name : null;
+        // exhausted — всё, что могло прийти, уже поймано; bools — пойманные verum/falsum (вместе покрывают Logicum)
+        let exhausted = remaining.k === 'any';
+        const bools = new Set<boolean>();
         for (const c of node.cases) {
             const outer = subjectVar
                 ? this.narrowed(scope, new Map([[subjectVar, this.narrowByPattern(c.pattern, remaining, scope)]]))
                 : scope;
             const caseScope = new Scope(outer);
             this.pattern(c.pattern, remaining, caseScope);
-            if (!c.guard) remaining = this.excludeByPattern(c.pattern, remaining, scope);
+            if (!c.guard && !exhausted) {
+                const left = this.excludeByPattern(c.pattern, remaining, scope, bools);
+                if (left.length === 0) exhausted = true;
+                else remaining = union(left);
+            }
             if (c.guard) this.expr(c.guard, caseScope);
             if (c.body.type === NodeType.BLOCK) this.statements(c.body.body, caseScope);
             else results.push(this.expr(c.body, caseScope));
+        }
+        // выражение без подходящей ветки бросает исключение — это ошибка всегда; инструкция просто ничего
+        // не делает — ошибка, только если варианты закрытые (genus, nihil): забытый вариант почти наверняка баг
+        const closed = members(subjectType).some(m => m.k === 'instance' || m.k === 'null');
+        if (!exhausted && (node.type === NodeType.MATCH_EXPR || closed)) {
+            this.report(`elige разбирает не все случаи: нет ветки для ${members(remaining).map(typeToString).join(', ')} (добавь casus или casus _)`, node.loc);
         }
         return results.length > 0 ? union(results) : ANY;
     }
@@ -797,24 +811,36 @@ class Checker {
         }
     }
 
-    /** Тип без того, что образец (ветка без si) поймал целиком. */
-    private excludeByPattern(p: PatternNode, t: Type, scope: Scope): Type {
+    /**
+     * Варианты типа, которые остались после ветки без si.
+     * bools копит пойманные verum/falsum: Logicum исключается, когда пойманы оба.
+     */
+    private excludeByPattern(p: PatternNode, t: Type, scope: Scope, bools: Set<boolean>): Type[] {
+        const collectBools = (q: PatternNode) => {
+            if (q.kind === 'literal' && typeof q.value === 'boolean') bools.add(q.value);
+            if (q.kind === 'or') q.alternatives.forEach(collectBools);
+        };
+        collectBools(p);
         const covers = (q: PatternNode, m: Type): boolean => {
             switch (q.kind) {
                 case 'wildcard': case 'binding': return true;
-                case 'literal': return q.value === null && m.k === 'null';
+                case 'literal':
+                    return (q.value === null && m.k === 'null') || (m.k === 'bool' && bools.size === 2);
                 case 'or': return q.alternatives.some(alt => covers(alt, m));
                 case 'object': {
-                    if (!q.className || m.k !== 'instance' || !q.properties.every(prop => isIrrefutable(prop.pattern))) return false;
+                    if (!q.properties.every(prop => isIrrefutable(prop.pattern))) return false;
+                    // Res() — любой объект (typeof === "object"), Genus() — экземпляр genus и его наследников
+                    if (!q.className) return m.k === 'object' || m.k === 'record' || m.k === 'instance' || m.k === 'series';
+                    if (m.k !== 'instance') return false;
                     const ct = scope.lookup(q.className.name)?.type();
                     return ct?.k === 'class' && isSubclass(m.cls, ct.cls);
                 }
-                default: return false;
+                case 'array':
+                    // Series(...r) — любой массив
+                    return m.k === 'series' && q.elements.length === 0 && q.rest !== null;
             }
         };
-        if (t.k === 'any') return t;
-        const left = members(t).filter(m => !covers(p, m));
-        return left.length > 0 ? union(left) : t;
+        return members(t).filter(m => !covers(p, m));
     }
 
     /** Связывает имена образца с типами частей значения; сообщает об образцах, которые не могут совпасть. */
