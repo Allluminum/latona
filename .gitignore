@@ -16,3 +16,6 @@ Thumbs.db
 build/
 
 # dist/ — результаты компиляции примеров .lat → .js, хранятся в репозитории (см. AGENTS.md)
+
+# Сборка онлайн-песочницы (npm run playground), публикуется на GitHub Pages из CI
+site/

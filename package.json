@@ -7,7 +7,9 @@
     "compile": "tsx compile.ts",
     "test": "node --import tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "build": "tsc"
+    "build": "tsc",
+    "playground": "rm -rf site && tsc -p tsconfig.playground.json && cp playground/index.html playground/style.css site/ && mkdir -p site/examples && cp examples/*.lat site/examples/",
+    "playground:serve": "npm run playground && npx --yes http-server site -p 8080 -c-1"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

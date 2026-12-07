@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Latona playground — a Latin-keyword language compiled to JavaScript</title>
+  <meta name="description" content="Try Latona in the browser: classes, pattern matching and gradual types, compiled to JavaScript by a hand-written TypeScript compiler.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Latona <span>playground</span></h1>
+    <label>Example
+      <select id="example"><option value="">— your code —</option></select>
+    </label>
+    <label title="var-style hoisting (the --hoist flag)"><input type="checkbox" id="hoist"> --hoist</label>
+    <button id="run" title="Ctrl/⌘ + Enter">Run ▶</button>
+    <span id="status"></span>
+    <a class="repo" href="https://github.com/Allluminum/latona">GitHub</a>
+  </header>
+  <main>
+    <section class="pane source">
+      <h2>main.lat</h2>
+      <div class="editor">
+        <div id="gutter" aria-hidden="true"></div>
+        <textarea id="editor" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Latona source"></textarea>
+      </div>
+    </section>
+    <section class="pane js">
+      <h2>JavaScript</h2>
+      <pre id="js"></pre>
+    </section>
+    <section class="pane out">
+      <h2>Output</h2>
+      <pre id="output"></pre>
+    </section>
+  </main>
+  <script type="module" src="playground/main.js"></script>
+</body>
+</html>
