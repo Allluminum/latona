@@ -52,3 +52,7 @@ genus Contator {
   aestima(v) { reddo elige (v) { casus "n" => ipse.n, casus _ => elige (v) { casus 1 => "unus", casus _ => "?" } } }
 }
 scribe(crea Contator().aestima("n"), crea Contator().aestima(1), crea Contator().aestima(2))
+
+// _ в образце genus/Res — «что угодно»: C(_) ≡ C()
+constans obiectumSub = crea Res(_ : "proprium _", a : 1)
+scribe(elige (obiectumSub) { casus Res(_, a) => a, casus _ => 0 }, elige (obiectumSub) { casus Res(_ : v) => v, casus _ => 0 })

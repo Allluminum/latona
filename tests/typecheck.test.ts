@@ -190,3 +190,24 @@ test('filter с условием-лямбдой сужает тип элемен
         ["2:31 'd' объявлена как Series<Numerus>, а значение — Series<Numerus | Nihil>"]);
     assert.deepEqual(errors('genus A { }\nconstans l: Series<Quodvis> = crea Series(1)\nconstans d: Series<A> = l.filter(x => x est A)'), []);
 });
+
+test('_ в образце genus/Res — «что угодно», а не свойство', () => {
+    const cls = 'genus C { initium() { ipse.r = 1 } }\n';
+    assert.deepEqual(errors(cls + 'scribe(elige (crea C()) { casus C(_) => 1, casus _ => 0 })'), []);
+    assert.deepEqual(errors(cls + 'scribe(elige (crea C()) { casus C(_, r) => r - 1, casus _ => 0 })'), []);
+    // свойство с именем _ — явно через двоеточие
+    assert.deepEqual(errors(cls + 'scribe(elige (crea C()) { casus C(_ : x) => 1, casus _ => 0 })'), ["2:39 У C нет свойства '_'"]);
+});
+
+test('свойства значения-объединения', () => {
+    const cls = 'genus C { initium() { ipse.r = 1\nipse.nomen = "c" } }\ngenus Q { initium() { ipse.a = "x"\nipse.nomen = "q" } }\n';
+    assert.deepEqual(errors(cls + 'functio f(s: C | Q): Textus { reddo s.nomen }'), []);
+    assert.deepEqual(errors(cls + 'functio f(s: C | Q): Numerus { reddo s.nomen }'),
+        ['5:38 reddo: функция должна вернуть Numerus, а возвращает Textus']);
+    assert.deepEqual(errors(cls + 'functio f(s: C | Q) { reddo s.r }'), ["5:31 Не у всех вариантов C | Q есть свойство 'r': нет у Q"]);
+    assert.deepEqual(errors(cls + 'functio f(s: C | Nihil) { reddo s.r }'),
+        ["5:35 Значение может быть nihil (тип C | Nihil): проверь != nihil перед обращением к 'r'"]);
+    assert.deepEqual(errors(cls + 'functio f(s: C | Nihil) { si (s != nihil) { reddo s.r } reddo 0 }'), []);
+    assert.deepEqual(errors('constans f = crea Series(crea Res(a : 1)).find(x => verum)\nscribe(f.a)'),
+        ["2:10 Значение может быть nihil (тип Res(a: Numerus) | Nihil): проверь != nihil перед обращением к 'a'"]);
+});

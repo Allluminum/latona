@@ -295,12 +295,14 @@ export class Parser {
                 if (!this.isPropertyName(keyToken)) throw this.error(`Ожидалось имя свойства, а встретилось ${this.describe(keyToken)}`);
                 this.advance();
                 if (this.match(TokenType.PUNCTUATION, C.COLON)) return { key: keyToken.value, pattern: this.parsePattern() };
+                // голое _ — «что угодно»: Canis(_) ≡ Canis() (свойство с именем _ — явно: _ : образец)
+                if (keyToken.type === TokenType.IDENTIFIER && keyToken.value === C.WILDCARD) return null;
                 // сокращение: Res(nomen) ≡ Res(nomen : nomen)
                 if (keyToken.type !== TokenType.IDENTIFIER) {
                     throw this.error(`Сокращение без ':' возможно только для имени: ${keyToken.value} : образец`, keyToken);
                 }
                 return { key: keyToken.value, pattern: { kind: 'binding', name: keyToken.value, loc: locOf(keyToken) } as PatternNode };
-            });
+            }).filter(p => p !== null);
             return { kind: 'object', className, properties, loc };
         }
         if (token.type === TokenType.TEMPLATE) throw this.error('В образце не может быть подстановок ${...}');

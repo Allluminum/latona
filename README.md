@@ -92,6 +92,7 @@ elige (valor) {
   casus -1 => "minus unum"
   casus Canis(nomen : n) => "canis ${n}"          // genus: instanceof + свойства
   casus Res(x, y : 0) => "in axe, x = ${x}"       // объект; x ≡ x : x
+  casus Felis(_) => "felis"                      // _ — что угодно: Felis(_) ≡ Felis()
   casus Series() => "vacua"
   casus Series(primus, ...reliqua) => primus      // массив, остаток — Series
   casus n si n < 0 => "negativum"                 // связывание + условие
@@ -147,6 +148,7 @@ functio distantia(a: Punctum, b: Punctum): Numerus { … }    // genus — то�
 - операторы (`"a" - 1`, `verum + 1`);
 - заведомо ложные `==`;
 - свойства объектов и `genus`;
+- свойства значения-объединения: при `C | Nihil` нужно сначала проверить `!= nihil`; при `C | Q` свойство должно быть у обоих `genus`;
 - индексы `Series`;
 - `pro … ex` по не-коллекции;
 - образцы `elige`.

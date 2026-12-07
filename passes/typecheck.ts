@@ -707,6 +707,23 @@ class Checker {
                 this.report(`У genus ${t.cls.name} нет метода communis '${name}'`, loc);
                 return ANY;
             }
+            case 'union': {
+                // каждая часть объединения должна иметь свойство; nihil — частый случай, отдельная подсказка
+                if (t.types.some(m => m.k === 'null')) {
+                    this.report(`Значение может быть nihil (тип ${typeToString(t)}): проверь != nihil перед обращением${name ? ` к '${name}'` : ''}`, loc);
+                    return ANY;
+                }
+                // форма genus объявлена — нет свойства у варианта-genus значит ошибка; Res разной формы
+                // в одном Series — обычный код без аннотаций, там отсутствующее поле — Quodvis (в JS undefined)
+                const lacking = name === null ? [] : t.types.filter(m => !hasMember(m, name));
+                const strict = lacking.filter(m => m.k === 'instance' || m.k === 'class');
+                if (strict.length > 0) {
+                    this.report(`Не у всех вариантов ${typeToString(t)} есть свойство '${name}': нет у ${strict.map(typeToString).join(', ')}`, loc);
+                    return ANY;
+                }
+                if (lacking.length > 0) return ANY;
+                return union(t.types.map(m => this.memberOf(m, name, indexType, loc, forWrite)));
+            }
             case 'instance': {
                 if (name === null) return ANY;
                 const m = findMember(t.cls, name);
@@ -856,6 +873,17 @@ function startOf(node: ASTNode): SourceLoc | undefined {
         case NodeType.ASSIGNMENT_EXPR: return startOf(node.left);
         case NodeType.CONDITIONAL_EXPR: return startOf(node.test);
         default: return node.loc;
+    }
+}
+
+/** Есть ли свойство у значения типа t (без диагностик); о чём ничего не известно — есть. */
+function hasMember(t: Type, name: string): boolean {
+    switch (t.k) {
+        case 'null': return false;
+        case 'record': return t.fields.has(name);
+        case 'instance': return findMember(t.cls, name) !== null;
+        case 'class': return name === 'name' || name === 'prototype' || findStatic(t.cls, name) !== null;
+        default: return true;
     }
 }
 
