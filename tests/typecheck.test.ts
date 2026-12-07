@@ -162,3 +162,31 @@ test('методы Textus и Numerus, Math', () => {
     assert.deepEqual(errors('varia Math = crea Res(floor : 1)\nscribe(Math.floor)'), []);
     assert.deepEqual(errors('scribe(Math.clz32(1), "a".normalize(), crea Series(1).flat())'), []);
 });
+
+test('elige сужает тип субъекта и исключает пойманное из следующих веток', () => {
+    const x = 'constans x: Numerus | Nihil = 1\n';
+    assert.deepEqual(errors(x + 'scribe(elige (x) { casus nihil => 0, casus n => n + 1 })'), []);
+    assert.deepEqual(errors(x + 'scribe(elige (x) { casus n => n + 1 })'),
+        ["2:33 Оператор '+' складывает числа или склеивает строки, а не Numerus | Nihil и Numerus"]);
+    // ветка с условием si ничего не исключает
+    assert.deepEqual(errors(x + 'scribe(elige (x) { casus nihil si verum => 0, casus n => n + 1 })'),
+        ["2:60 Оператор '+' складывает числа или склеивает строки, а не Numerus | Nihil и Numerus"]);
+    const cls = 'genus F { initium() { } }\ngenus C ex F { initium(r: Numerus) { superior()\nipse.r = r } }\n'
+        + 'genus Q ex F { initium(a: Numerus) { superior()\nipse.a = a } }\n';
+    // в ветке субъект — экземпляр образца; после C() остаётся только Q
+    assert.deepEqual(errors(cls + 'functio f(s: C | Q): Numerus { reddo elige (s) { casus C() => s.r, casus _ => s.a } }'), []);
+    assert.deepEqual(errors(cls + 'functio f(s: C | Q | Nihil): Numerus { elige (s) { casus nihil => { reddo 0 } casus Q(a) => { reddo a + s.a } casus y => { reddo y.r } } }'), []);
+    // из базового F подкласс не вычесть
+    assert.deepEqual(errors(cls + 'functio f(s: F): Numerus { reddo elige (s) { casus C() => s.r, casus _ => s.a } }'), ["6:77 У F нет свойства 'a'"]);
+    // уже пойманное не совпадёт ещё раз
+    assert.deepEqual(errors(x + 'elige (x) { casus nihil => 0, casus nihil => 1, casus _ => 2 }'),
+        ['2:37 Образец Nihil никогда не совпадёт со значением типа Numerus']);
+});
+
+test('filter с условием-лямбдой сужает тип элемента', () => {
+    const l = 'constans l: Series<Numerus | Nihil> = crea Series(1, nihil)\n';
+    assert.deepEqual(errors(l + 'constans d: Series<Numerus> = l.filter(x => x != nihil)'), []);
+    assert.deepEqual(errors(l + 'constans d: Series<Numerus> = l.filter(x => verum)'),
+        ["2:31 'd' объявлена как Series<Numerus>, а значение — Series<Numerus | Nihil>"]);
+    assert.deepEqual(errors('genus A { }\nconstans l: Series<Quodvis> = crea Series(1)\nconstans d: Series<A> = l.filter(x => x est A)'), []);
+});

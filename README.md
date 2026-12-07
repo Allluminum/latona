@@ -154,7 +154,9 @@ functio distantia(a: Punctum, b: Punctum): Numerus { … }    // genus — то�
 **Сужение:**
 - в ветке `si (x != nihil)` у `x` нет `Nihil`;
 - в `si (x est Canis)` `x` имеет тип `Canis`;
-- то же в `dum`, `c ? a : b` и в правой части `&&` / `||`.
+- то же в `dum`, `c ? a : b` и в правой части `&&` / `||`;
+- в `elige`: в ветке `casus Canis(...)` сам субъект имеет тип `Canis`; ветка без `si`, целиком ловящая часть типа (`casus nihil`, `casus Canis()`), убирает её у следующих веток;
+- `l.filter(x => x != nihil)` даёт `Series` без `Nihil` (условие лямбды сужает элемент).
 
 ## Ошибки
 

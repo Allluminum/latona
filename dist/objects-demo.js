@@ -2,7 +2,7 @@ function saluto(nomen) {
   return "Salve, " + nomen + "!";
 }
 
-let o1 = { name: "Latona", year: 2026, greet: saluto, meta: { nested: true, ["computedKey" + "Test"]: 42 } };
+let o1 = { name: "Latona", year: 2026, greet: saluto, meta: { nested: true, computedKeyTest: 42 } };
 
 console.log("=== Простые свойства через dot и [] ===");
 
@@ -25,7 +25,7 @@ console.log("meta via bracket + inner dot:", o1["meta"].nested);
 console.log("=== Объект как значение и внутри блоков ===");
 
 {
-  const blockObj = { from: "block", val: 1 + 2 };
+  const blockObj = { from: "block", val: 3 };
   console.log("blockObj.from:", blockObj.from);
   console.log("blockObj val expr:", blockObj.val);
 }

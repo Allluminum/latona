@@ -62,8 +62,23 @@ functio radius(f: Figura): Numerus | Nihil {
   si (f est Circulus) { reddo f.r }
   reddo nihil
 }
+
+// то же в elige: в ветке casus Rectangulum() сам f — Rectangulum
+functio latusMaius(f: Figura): Numerus | Nihil {
+  reddo elige (f) {
+    casus Rectangulum() => Math.max(f.a, f.b)
+    casus _ => nihil
+  }
+}
+
+// communis — метод самого genus: Circulus.unitas()
+genus Mensura {
+  communis unitas(): Textus { reddo "cm" }
+  communis forma(x: Numerus): Textus { reddo "${x.toFixed(1)} ${ipse.unitas()}" }
+}
 constans radii = figurae.map(radius).filter(r => r != nihil)
 scribe("radii: ${radii.join(", ")}")
+scribe("latera maiora: ${figurae.map(latusMaius).filter(l => l != nihil).map(l => Mensura.forma(l)).join(", ")}")
 
 constans summa = figurae.reduce((acc, f) => acc + area(f), 0)
 scribe("summa arearum: ${summa.toFixed(2)}")

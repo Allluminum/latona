@@ -71,27 +71,50 @@ function radius(f) {
   return null;
 }
 
+function latusMaius(f) {
+  return (($elige2) => {
+    if ($elige2 instanceof Rectangulum) {
+      return Math.max(f.a, f.b);
+    }
+    {
+      return null;
+    }
+  })(f);
+}
+
+class Mensura {
+  static unitas() {
+    return "cm";
+  }
+
+  static forma(x) {
+    return `${x.toFixed(1)} ${this.unitas()}`;
+  }
+}
+
 const radii = figurae.map(radius).filter((r) => r !== null);
 
 console.log(`radii: ${radii.join(", ")}`);
+
+console.log(`latera maiora: ${figurae.map(latusMaius).filter((l) => l !== null).map((l) => Mensura.forma(l)).join(", ")}`);
 
 const summa = figurae.reduce((acc, f) => acc + area(f), 0);
 
 console.log(`summa arearum: ${summa.toFixed(2)}`);
 
 function magnitudo(x) {
-  return (($elige2) => {
-    if ($elige2 === 0) {
+  return (($elige3) => {
+    if ($elige3 === 0) {
       return "nulla";
     }
     {
-      const n = $elige2;
+      const n = $elige3;
       if (n < 5) {
         return "parva";
       }
     }
     {
-      const n = $elige2;
+      const n = $elige3;
       if (n < 10) {
         return "media";
       }

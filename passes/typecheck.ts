@@ -8,11 +8,12 @@
 // операторы (`"a" - 1`), заведомо ложные `==`, свойства объектов crea Res(...) и genus,
 // перебор в pro-ex, образцы elige, которые никогда не совпадут.
 // Сужение типов: в ветке `si (x != nihil)` у x нет Nihil, в `si (x est Canis)` x — Canis
-// (также в dum, c ? a : b и в правой части && / ||).
+// (также в dum, c ? a : b и в правой части && / ||). В elige: в ветке casus Canis(...) субъект — Canis,
+// а ветка без si, целиком покрывающая часть типа (casus nihil, casus Canis(_)), убирает её у следующих веток.
 //
 // Запускается после resolve: имена уже проверены, здесь только типы.
 import {
-    NodeType, type ASTNode, type BlockNode, type ClassDeclNode, type FunctionDeclNode, type MatchNode,
+    NodeType, isIrrefutable, type ASTNode, type BlockNode, type ClassDeclNode, type FunctionDeclNode, type MatchNode,
     type MemberExpressionNode, type Param, type PatternNode, type ProgramNode, type TypeNode
 } from '../ast.js';
 import type { Diagnostic, SourceLoc } from '../diagnostics.js';
@@ -20,7 +21,7 @@ import { children } from './visit.js';
 import { builtinMethod, mathMember, methodValueType, type BuiltinMethod } from './builtins.js';
 import * as C from '../constants.js';
 import {
-    ANY, ANY_FN, BOOL, NULL, NUM, OBJECT, STR, assignable, findMember, findStatic, instance, methodType, overlaps, series,
+    ANY, ANY_FN, BOOL, NULL, NUM, OBJECT, STR, assignable, findMember, findStatic, isSubclass, instance, methodType, overlaps, series,
     typeToString, union, widenForVariable, type ClassInfo, type Type
 } from './types.js';
 
@@ -586,7 +587,12 @@ class Checker {
                 spec = builtinMethod(objectType, name, peek);
                 if (!spec) t = this.memberOf(objectType, name, null, callee.property.loc ?? callee.loc);
             }
-            if (spec) return spec.returns(this.checkArguments(spec.params, args, scope, `'${name}'`, loc, spec, loaded));
+            if (spec) {
+                const result = spec.returns(this.checkArguments(spec.params, args, scope, `'${name}'`, loc, spec, loaded));
+                // l.filter(x => x != nihil) — элемент сужается условием, как в si
+                if (name === 'filter' && result.k === 'series' && args[0]) return series(this.filterNarrowing(args[0], result.element, scope));
+                return result;
+            }
         }
         t ??= this.expr(callee, scope);
         const name = callee.type === NodeType.IDENTIFIER ? callee.name
@@ -625,6 +631,15 @@ class Checker {
             }
             return t;
         });
+    }
+
+    /** Тип элемента, прошедшего filter: лямбда-условие по своему параметру сужает его, иначе — без изменений. */
+    private filterNarrowing(arg: ASTNode, element: Type, scope: Scope): Type {
+        if (arg.type !== NodeType.FUNCTION_EXPR || arg.body.type === NodeType.BLOCK || arg.params.length === 0) return element;
+        const param = arg.params[0].name;
+        const inner = new Scope(scope);
+        inner.set(param, { kind: 'param', type: () => element });
+        return this.narrow(arg.body, inner).whenTrue.get(param) ?? element;
     }
 
     /** Math из JS, если программа не объявила своё имя Math. */
@@ -719,16 +734,70 @@ class Checker {
     // ---------- elige ----------
 
     private match(node: MatchNode, scope: Scope): Type {
-        const subject = this.expr(node.subject, scope);
+        // remaining — что ещё может прийти в очередную ветку
+        let remaining = this.expr(node.subject, scope);
         const results: Type[] = [];
+        const subjectVar = node.subject.type === NodeType.IDENTIFIER ? node.subject.name : null;
         for (const c of node.cases) {
-            const caseScope = new Scope(scope);
-            this.pattern(c.pattern, subject, caseScope);
+            const outer = subjectVar
+                ? this.narrowed(scope, new Map([[subjectVar, this.narrowByPattern(c.pattern, remaining, scope)]]))
+                : scope;
+            const caseScope = new Scope(outer);
+            this.pattern(c.pattern, remaining, caseScope);
+            if (!c.guard) remaining = this.excludeByPattern(c.pattern, remaining, scope);
             if (c.guard) this.expr(c.guard, caseScope);
             if (c.body.type === NodeType.BLOCK) this.statements(c.body.body, caseScope);
             else results.push(this.expr(c.body, caseScope));
         }
         return results.length > 0 ? union(results) : ANY;
+    }
+
+    /** Тип значения, совпавшего с образцом. */
+    private narrowByPattern(p: PatternNode, t: Type, scope: Scope): Type {
+        const pick = (keep: (m: Type) => boolean, fallback: Type) => {
+            if (t.k === 'any') return fallback;
+            const kept = members(t).filter(keep);
+            return kept.length > 0 ? union(kept) : t;
+        };
+        switch (p.kind) {
+            case 'wildcard': case 'binding':
+                return t;
+            case 'literal': {
+                const lt: Type = p.value === null ? NULL : typeof p.value === 'number' ? NUM : typeof p.value === 'string' ? STR : BOOL;
+                return pick(m => overlaps(m, lt), lt);
+            }
+            case 'object': {
+                if (p.className) {
+                    const ct = scope.lookup(p.className.name)?.type();
+                    return ct?.k === 'class' ? instance(ct.cls) : t;
+                }
+                return pick(m => m.k === 'object' || m.k === 'record' || m.k === 'instance', t);
+            }
+            case 'array':
+                return pick(m => m.k === 'series', series(ANY));
+            case 'or':
+                return union(p.alternatives.map(alt => this.narrowByPattern(alt, t, scope)));
+        }
+    }
+
+    /** Тип без того, что образец (ветка без si) поймал целиком. */
+    private excludeByPattern(p: PatternNode, t: Type, scope: Scope): Type {
+        const covers = (q: PatternNode, m: Type): boolean => {
+            switch (q.kind) {
+                case 'wildcard': case 'binding': return true;
+                case 'literal': return q.value === null && m.k === 'null';
+                case 'or': return q.alternatives.some(alt => covers(alt, m));
+                case 'object': {
+                    if (!q.className || m.k !== 'instance' || !q.properties.every(prop => isIrrefutable(prop.pattern))) return false;
+                    const ct = scope.lookup(q.className.name)?.type();
+                    return ct?.k === 'class' && isSubclass(m.cls, ct.cls);
+                }
+                default: return false;
+            }
+        };
+        if (t.k === 'any') return t;
+        const left = members(t).filter(m => !covers(p, m));
+        return left.length > 0 ? union(left) : t;
     }
 
     /** Связывает имена образца с типами частей значения; сообщает об образцах, которые не могут совпасть. */
