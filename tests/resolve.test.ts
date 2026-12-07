@@ -171,3 +171,9 @@ test('elige: имена в альтернативах и классы в обр�
     assert.deepEqual(diagnostics('elige (1) { casus Ignotus() => 1 }'), ["1:19 Неизвестное имя 'Ignotus'"]);
     assert.deepEqual(diagnostics('functio f() { }\nelige (1) { casus f() => 1 }'), ["2:19 В образце ожидается genus, а 'f' — функция"]);
 });
+
+test('communis: дубликаты и initium', () => {
+    assert.deepEqual(diagnostics('genus A { communis f() { } f() { } }'), []);
+    assert.deepEqual(diagnostics('genus A { communis f() { } communis f() { } }'), ["1:37 Метод communis 'f' уже объявлен в genus A"]);
+    assert.deepEqual(diagnostics('genus A { communis initium() { } }'), ['1:20 initium не может быть communis']);
+});

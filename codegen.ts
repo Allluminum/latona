@@ -141,7 +141,7 @@ export class CodeGenerator {
         this.depth++;
         const methods = node.methods.map(m => {
             const name = m.name === C.CONSTRUCTOR_NAME ? 'constructor' : m.name;
-            return `${this.pad()}${name}(${paramList(m.params)}) ${this.block(m.body)}`;
+            return `${this.pad()}${m.isStatic ? 'static ' : ''}${name}(${paramList(m.params)}) ${this.block(m.body)}`;
         });
         this.depth--;
         return `${head} {\n${methods.join('\n\n')}\n${this.pad()}}`;

@@ -43,3 +43,20 @@ m.set("a", 1)
 scribe(m.get("a"), crea Error("vae").message)
 genus Vacuum {}
 scribe(crea Vacuum() est Vacuum)
+
+// communis — метод самого genus (static); ipse в нём — сам genus, наследуется
+genus Computus {
+  initium(n) { ipse.n = n }
+  communis ab(n) { reddo crea Computus(n) }
+  communis nomen() { reddo "Computus" }
+  communis describe() { reddo "genus " + ipse.nomen() }
+  communis() { reddo "methodus nomine communis" }
+}
+genus Duplex ex Computus {
+  initium(n) { superior(n * 2) }
+  communis nomen() { reddo "Duplex < " + superior.nomen() }
+}
+scribe(Computus.ab(3).n, Computus.describe(), Duplex.describe(), Duplex.ab(1) est Computus)
+scribe(crea Computus(0).communis())
+varia communis = 5
+scribe(communis)

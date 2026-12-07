@@ -58,6 +58,7 @@ scribe("longitudines: ${homines.map(h => h ? h.length : 0).join(", ")}")
 | `crea Series(1, 2, 3)` | `[1, 2, 3]` |
 | `o.prop`, `o["key"]`, `o.meth()`, `a[0]` | то же (ключевые слова тоже годятся как имена свойств: `o.ex`) |
 | `genus Canis ex Animal { initium(n) { superior(n) } latra() { reddo ipse.n } }` | `class … extends …`, `constructor`, `super`, `this` |
+| `communis ex(n) { reddo crea Canis(n) }` в genus | `static ex(n) { … }`; `ipse` в нём — сам genus |
 | `crea Canis("Rex")`, `crea Map()` | `new Canis("Rex")`, `new Map()` |
 | `x est Canis` | `x instanceof Canis` |
 | `elige (x) { casus … => … }` | сопоставление с образцом (см. ниже) |

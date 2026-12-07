@@ -32,6 +32,8 @@ export const WILDCARD = '_';
 
 /** Имя метода-конструктора в genus (контекстное, не ключевое слово). */
 export const CONSTRUCTOR_NAME = 'initium'; // «начало»
+/** Модификатор статического метода в genus (контекстный): communis creo() { ... } → static creo() { ... } */
+export const STATIC_MODIFIER = 'communis'; // «общий»
 
 export const KEYWORD_SET = new Set(Object.values(KEYWORDS));
 

@@ -161,14 +161,19 @@ class Resolver {
             const parent = this.reference(node.superClass.name, node.superClass.loc, scope);
             if (parent?.kind === 'functio') this.report(`'${node.superClass.name}' — функция, наследовать можно только от genus`, node.superClass.loc);
         }
+        // у статических и обычных методов разные пространства имён (как в JS)
         const seen = new Set<string>();
         for (const method of node.methods) {
-            if (seen.has(method.name)) this.report(`Метод '${method.name}' уже объявлен в genus ${node.name}`, method.loc);
-            seen.add(method.name);
+            const key = `${method.isStatic ? 'static ' : ''}${method.name}`;
+            if (seen.has(key)) this.report(`${method.isStatic ? 'Метод communis' : 'Метод'} '${method.name}' уже объявлен в genus ${node.name}`, method.loc);
+            seen.add(key);
+            if (method.isStatic && method.name === C.CONSTRUCTOR_NAME) {
+                this.report(`${C.CONSTRUCTOR_NAME} не может быть communis`, method.loc);
+            }
             if (method.name === 'constructor') {
                 this.report(`Конструктор в genus называется ${C.CONSTRUCTOR_NAME}, а не constructor`, method.loc);
             }
-            const isConstructor = method.name === C.CONSTRUCTOR_NAME;
+            const isConstructor = method.name === C.CONSTRUCTOR_NAME && !method.isStatic;
             if (isConstructor && node.superClass && !some(method.body, isSuperCall)) {
                 this.report(`initium наследника должен вызвать superior(...) — конструктор genus ${node.superClass.name}`, method.loc);
             }

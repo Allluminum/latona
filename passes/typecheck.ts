@@ -19,7 +19,7 @@ import type { Diagnostic, SourceLoc } from '../diagnostics.js';
 import { children } from './visit.js';
 import * as C from '../constants.js';
 import {
-    ANY, ANY_FN, BOOL, NULL, NUM, OBJECT, STR, assignable, findMember, instance, methodType, overlaps, series,
+    ANY, ANY_FN, BOOL, NULL, NUM, OBJECT, STR, assignable, findMember, findStatic, instance, methodType, overlaps, series,
     typeToString, union, widenForVariable, type ClassInfo, type Type
 } from './types.js';
 
@@ -312,13 +312,15 @@ class Checker {
      * Рекурсивный вызов во время проверки видит Quodvis.
      */
     private lazyBody(name: string, paramNodes: Param[], params: Type[], declared: Type | null, body: ASTNode,
-                     scope: Scope, cls: ClassInfo | null, loc: SourceLoc | undefined): { returns: () => Type; finish: () => void } {
+                     scope: Scope, cls: ClassInfo | null, loc: SourceLoc | undefined, isStatic = false): { returns: () => Type; finish: () => void } {
         let state: 'pending' | 'checking' | 'done' = 'pending';
         let inferred: Type = ANY;
         const finish = () => {
             if (state !== 'pending') return;
             state = 'checking';
-            inferred = this.checkFunction(name, paramNodes, params, declared, body, scope, cls ? instance(cls) : null, cls, loc);
+            // в communis-методе ipse — сам genus
+            const thisType: Type | null = cls ? (isStatic ? { k: 'class', cls } : instance(cls)) : null;
+            inferred = this.checkFunction(name, paramNodes, params, declared, body, scope, thisType, cls, loc);
             state = 'done';
         };
         const returns = () => {
@@ -356,7 +358,7 @@ class Checker {
     // ---------- genus ----------
 
     private declareClass(node: ClassDeclNode, scope: Scope): ClassInfo {
-        const cls: ClassInfo = { name: node.name, parent: null, fields: new Map(), methods: new Map(), constructorParams: null };
+        const cls: ClassInfo = { name: node.name, parent: null, fields: new Map(), methods: new Map(), statics: new Map(), constructorParams: null };
         const t: Type = { k: 'class', cls };
         scope.set(node.name, { kind: 'genus', type: () => t });
         return cls;
@@ -368,12 +370,14 @@ class Checker {
             const parent = scope.lookup(node.superClass.name)?.type();
             if (parent?.k === 'class') cls.parent = parent.cls;
         }
-        for (const method of node.methods) collectFields(method.body, cls.fields);
+        for (const method of node.methods) if (!method.isStatic) collectFields(method.body, cls.fields);
         for (const method of node.methods) {
             const params = this.paramTypes(method.params, scope);
             const declared = method.returnType ? this.resolveType(method.returnType, scope) : null;
-            const lazy = this.lazyBody(`${node.name}.${method.name}`, method.params, params, declared, method.body, scope, cls, method.loc);
-            if (method.name === C.CONSTRUCTOR_NAME) {
+            const lazy = this.lazyBody(`${node.name}.${method.name}`, method.params, params, declared, method.body, scope, cls, method.loc, method.isStatic);
+            if (method.isStatic) {
+                cls.statics.set(method.name, { params, returns: lazy.returns, finish: lazy.finish });
+            } else if (method.name === C.CONSTRUCTOR_NAME) {
                 cls.constructorParams = params;
                 cls.checkConstructor = lazy.finish;
             } else {
@@ -386,6 +390,7 @@ class Checker {
     private checkClassBodies(cls: ClassInfo): void {
         cls.checkConstructor?.();
         for (const m of cls.methods.values()) m.finish?.();
+        for (const m of cls.statics.values()) m.finish?.();
     }
 
     private constructorParams(cls: ClassInfo): Type[] {
@@ -529,7 +534,7 @@ class Checker {
         const ctx = this.context;
         // ipse.x = ... в методе: первое присваивание задаёт тип поля
         if (target.type === NodeType.MEMBER_EXPR && !target.computed && target.object.type === NodeType.THIS_EXPR && ctx?.cls
-            && target.property.type === NodeType.IDENTIFIER) {
+            && ctx.thisType?.k === 'instance' && target.property.type === NodeType.IDENTIFIER) {
             const name = target.property.name;
             const member = findMember(ctx.cls, name);
             if (member && 'field' in member && member.field === undefined) {
@@ -595,6 +600,13 @@ class Checker {
         if (node.object.type === NodeType.SUPER_EXPR) {
             const parent = this.context?.cls?.parent;
             const m = parent && name ? findMember(parent, name) : null;
+            // superior.m() в communis-методе — статический метод родителя
+            if (this.context?.thisType?.k === 'class') {
+                const sm = parent && name ? findStatic(parent, name) : null;
+                if (sm) return methodType(sm);
+                if (parent && name) this.report(`У ${parent.name} нет метода communis '${name}'`, node.property.loc ?? node.loc);
+                return ANY;
+            }
             if (m && 'method' in m) return methodType(m.method);
             if (parent && name) this.report(`У ${parent.name} нет метода '${name}'`, node.property.loc ?? node.loc);
             return ANY;
@@ -623,6 +635,17 @@ class Checker {
                 if (t.fields.has(name)) return t.fields.get(name) as Type;
                 this.report(`У объекта ${typeToString(t)} нет свойства '${name}'`, loc);
                 return ANY;
+            case 'class': {
+                // A.creo() — communis-метод; name и prototype — свойства любого класса JS
+                if (name === null || name === 'name' || name === 'prototype') return name === 'name' ? STR : ANY;
+                const sm = findStatic(t.cls, name);
+                if (sm) {
+                    if (forWrite) this.report(`Нельзя присвоить значение методу '${name}'`, loc);
+                    return methodType(sm);
+                }
+                this.report(`У genus ${t.cls.name} нет метода communis '${name}'`, loc);
+                return ANY;
+            }
             case 'instance': {
                 if (name === null) return ANY;
                 const m = findMember(t.cls, name);

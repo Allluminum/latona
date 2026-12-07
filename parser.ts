@@ -202,6 +202,10 @@ export class Parser {
         const methods: MethodNode[] = [];
         while (!this.checkPunct(C.CLOSE_BRACE)) {
             if (this.check(TokenType.EOF)) throw this.error(`genus не закрыт: нет '}' для '{' в строке ${open.line}`, open);
+            // communis — модификатор, только если за ним имя метода: метод с именем communis() тоже возможен
+            const isStatic = this.currentToken.type === TokenType.IDENTIFIER && this.currentToken.value === C.STATIC_MODIFIER
+                && this.isPropertyName(this.peek()) && this.peek(2).type === TokenType.PUNCTUATION && this.peek(2).value === C.OPEN_PAREN;
+            if (isStatic) this.advance();
             const isMethodStart = this.isPropertyName(this.currentToken) && this.peek().type === TokenType.PUNCTUATION && this.peek().value === C.OPEN_PAREN;
             if (!isMethodStart) {
                 throw this.error(`В теле genus ожидался метод: имя(параметры) { ... }, а встретилось ${this.describe(this.currentToken)}`);
@@ -210,7 +214,7 @@ export class Parser {
             const params = this.parseParams();
             const returnType = this.parseOptionalTypeAnnotation();
             const body = this.parseBlock();
-            methods.push({ name: methodName.value, params, returnType, body, loc: locOf(methodName) });
+            methods.push({ name: methodName.value, params, returnType, body, isStatic, loc: locOf(methodName) });
         }
         this.advance();
         return { type: NodeType.CLASS_DECL, name: nameToken.value, superClass, methods, loc: locOf(nameToken) };

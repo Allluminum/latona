@@ -101,6 +101,7 @@
 ## Классы (genus) — core
 - `genus A [ex B] { initium(...) { } methodus(...) { } }` → `class A extends B { constructor ... }`; `ipse` → this, `superior(...)`/`superior.m()` → super.
 - `crea X(...)` для любого имени, кроме Res/Series → `new X(...)` (NewExpression); `x est X` → instanceof.
+- `communis m() {}` → `static m() {}`; communis — контекстное слово (как initium), не ключевое: вне genus и как имя метода `communis()` — обычный идентификатор. В typecheck ipse в communis-методе имеет тип самого genus (k: 'class'), методы — ClassInfo.statics.
 - resolve: ipse только в методах и лямбдах внутри них (functio сбрасывает контекст), superior только в наследнике, superior(...) только в initium, initium наследника обязан вызвать superior(...).
 
 ## Сопоставление с образцом (elige) — core

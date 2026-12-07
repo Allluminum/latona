@@ -100,8 +100,8 @@ export interface LiteralNode extends NodeBase { type: NodeType.LITERAL; value: L
 /** "a ${x} b ${y} c" → quasis ["a ", " b ", " c"], expressions [x, y]; quasis всегда на один длиннее. */
 export interface TemplateLiteralNode extends NodeBase { type: NodeType.TEMPLATE_LITERAL; quasis: string[]; expressions: ASTNode[]; }
 
-/** Метод genus; метод с именем initium — конструктор. */
-export interface MethodNode { name: string; params: Param[]; returnType: TypeNode | null; body: BlockNode; loc?: SourceLoc; }
+/** Метод genus; метод с именем initium — конструктор; isStatic — communis (метод самого genus, ipse = genus). */
+export interface MethodNode { name: string; params: Param[]; returnType: TypeNode | null; body: BlockNode; isStatic: boolean; loc?: SourceLoc; }
 /** genus Canis ex Animal { initium(n) { ... } latra() { ... } } */
 export interface ClassDeclNode extends NodeBase { type: NodeType.CLASS_DECL; name: string; superClass: IdentifierNode | null; methods: MethodNode[]; }
 /** crea Canis(args) → new Canis(args) (Res и Series — отдельные узлы CreateExpression). */

@@ -120,3 +120,15 @@ test('типичный код без аннотаций не даёт ложны
         assert.deepEqual(errors(source), [], source);
     }
 });
+
+test('communis: вызов на genus, ipse — сам genus', () => {
+    const cls = 'genus A {\n  initium(n: Numerus) { ipse.n = n }\n  communis ab(n: Numerus): A { reddo crea A(n) }\n}\n';
+    assert.deepEqual(errors(cls + 'scribe(A.ab(1).n - 1)'), []);
+    assert.deepEqual(errors(cls + 'A.ab("x")'), ["5:6 Аргумент 1 для 'ab': ожидается Numerus, а передан Textus"]);
+    assert.deepEqual(errors(cls + 'A.nullus()'), ["5:3 У genus A нет метода communis 'nullus'"]);
+    // communis-метод не виден у экземпляра, обычный — у genus
+    assert.deepEqual(errors(cls + 'crea A(1).ab(2)'), ["5:11 У A нет свойства 'ab'"]);
+    assert.deepEqual(errors(cls + 'genus B ex A { }\nconstans b: B = B.ab(1)'), ["6:17 'b' объявлена как B, а значение — A"]);
+    assert.deepEqual(errors('genus A { communis f(): Numerus { reddo ipse.g() } communis g() { reddo "x" } }'),
+        ['1:41 reddo: функция должна вернуть Numerus, а возвращает Textus']);
+});

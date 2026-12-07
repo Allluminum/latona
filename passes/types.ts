@@ -32,6 +32,8 @@ export interface ClassInfo {
     /** Поля — всё, что присваивается через ipse.x = ... в методах; тип undefined — ещё не известен. */
     fields: Map<string, Type | undefined>;
     methods: Map<string, MethodInfo>;
+    /** communis-методы: вызываются на самом genus (A.creo()), наследуются. */
+    statics: Map<string, MethodInfo>;
     /** Параметры initium; null — своего initium нет, используется родительский. */
     constructorParams: Type[] | null;
     checkConstructor?: () => void;
@@ -54,6 +56,14 @@ export function findMember(cls: ClassInfo, name: string): { field: Type | undefi
         const method = c.methods.get(name);
         if (method) return { method };
         if (c.fields.has(name)) return { field: c.fields.get(name) };
+    }
+    return null;
+}
+
+export function findStatic(cls: ClassInfo, name: string): MethodInfo | null {
+    for (let c: ClassInfo | null = cls; c; c = c.parent) {
+        const method = c.statics.get(name);
+        if (method) return method;
     }
     return null;
 }
